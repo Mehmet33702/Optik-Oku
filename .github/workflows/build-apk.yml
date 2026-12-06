@@ -48,19 +48,7 @@ jobs:
         run: |
           python3 -m pip install pillow
           RES="android/app/src/main/res"
-          mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26"
-          cp android-extras/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
-          cp android-extras/ic_launcher_background.xml "$RES/drawable/ic_launcher_background.xml"
-
-          cat << 'EOF' > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@drawable/ic_launcher_background"/>
-              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-          </adaptive-icon>
-          EOF
-
-          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          rm -rf "$RES/mipmap-anydpi-v26" "$RES/mipmap-v26"
 
           python3 - << 'PYEOF'
           import os
@@ -99,7 +87,7 @@ jobs:
                       else:
                           d.ellipse([cx - r_norm, ry - r_norm, cx + r_norm, ry + r_norm], outline=(148, 163, 184, 255), width=max(2, int(s * 0.01)))
 
-              # Yeşil optik tarama çizgisi ve köşe ayraçları
+              # Yeşil optik tarama çizgisi
               beam_y = int(s * 0.58)
               d.rectangle([int(s * 0.14), beam_y - max(2, int(s * 0.008)), int(s * 0.86), beam_y + max(2, int(s * 0.008))], fill=(34, 197, 94, 255))
 
@@ -113,6 +101,7 @@ jobs:
               icon = make_icon(sz)
               icon.save(os.path.join(out_dir, "ic_launcher.png"))
               icon.save(os.path.join(out_dir, "ic_launcher_round.png"))
+              icon.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
           PYEOF
 
       - name: Kamera izinlerini ve guvenli MainActivity ayarlarini uygula
