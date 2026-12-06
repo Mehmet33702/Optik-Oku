@@ -1,4 +1,4 @@
-name: Android APK Derle
+name: Build Android APK
 
 on:
   push:
@@ -10,21 +10,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Depoyu İndir
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Node.js Kur
+      - name: Node.js kur
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
-      - name: Java 17 Kur
+      - name: JDK 17 kur
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
-      - name: Android SDK Ortamını ve Lisanslarını Hazırla
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Android SDK ortamini ve lisanslarini hazirla
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -32,17 +37,17 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: SVG Dönüştürücü Kur (librsvg)
+      - name: SVG donusturucu kur (librsvg)
         run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
 
-      - name: Web Dosyalarını Hazırla ve Android Projesini Oluştur
+      - name: Web dosyalarini hazirla ve Android projesini olustur
         run: |
           npm install
           npm run build:web
           npx cap add android
           npx cap sync android
 
-      - name: Uygulama İkonlarını SVG'den Üret ve Yerleştir
+      - name: Uygulama ikonlarini olustur (icon.svg -> mipmap)
         run: |
           RES="android/app/src/main/res"
           mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26"
@@ -67,22 +72,20 @@ jobs:
             cp "$RES/mipmap-$DENSITY/ic_launcher.png" "$RES/mipmap-$DENSITY/ic_launcher_round.png"
           done
 
-      - name: Kamera İzinlerini ve WebView Ayarlarını Uygula
+      - name: Kamera izinlerini ve guvenli MainActivity ayarlarini uygula
         run: |
           cp android-extras/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           PKG_DIR="android/app/src/main/java/tr/gov/optikoku/app"
           mkdir -p "$PKG_DIR"
           cp android-extras/MainActivity.java "$PKG_DIR/MainActivity.java"
 
-      - name: Gradle ile Debug APK Derle
+      - name: APK derle
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: gradle assembleDebug --no-daemon
 
-      - name: APK Dosyasını Yükle (Artifact)
+      - name: APK'yi yukle (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: Optik-Oku-v1.5.0-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Optik-Oku-v1.5.0-Android-APK
+          path: "android/app/build/outputs/apk/debug/app-debug.apk"
           retention-days: 30
