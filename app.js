@@ -454,7 +454,8 @@
         if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
       }
       const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-      if (a >= 25 && bw / bh > .6 && bw / bh < 1.67 && a / (bw * bh) > .55 && Math.max(bw, bh) < lim) C.push({ a, x: sx / a, y: sy / a });
+      const aspect = bw / bh;
+      if (a >= 20 && aspect > .65 && aspect < 1.54 && a / (bw * bh) > .62 && Math.max(bw, bh) < lim) C.push({ a, x: sx / a, y: sy / a });
     }
     C.sort((p, q) => q.a - p.a);
     const M = C.slice(0, 4);
@@ -469,28 +470,47 @@
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
     const disc = (a, b, r) => {
       let t = 0, c = 0;
-      for (let i = -1; i <= 1; i += .4) for (let j = -1; j <= 1; j += .4) if (i * i + j * j <= 1) {
+      for (let i = -1; i <= 1; i += .35) for (let j = -1; j <= 1; j += .35) if (i * i + j * j <= 1) {
         const [u, v] = pr(a + i * r, b + j * r);
         if (u >= 0 && v >= 0 && u < W && v < H) { t += g[(v | 0) * W + (u | 0)]; c++; }
       }
       return c ? t / c : 255;
     };
+    const bubDarkness = (a, b, r, bgVal) => {
+      const jit = Math.min(0.9, r * 0.28);
+      const offsets = [
+        [0, 0],
+        [-jit, 0], [jit, 0], [0, -jit], [0, jit],
+        [-jit * 0.7, -jit * 0.7], [jit * 0.7, -jit * 0.7],
+        [-jit * 0.7, jit * 0.7], [jit * 0.7, jit * 0.7]
+      ];
+      let best = 0;
+      for (const [dx, dy] of offsets) {
+        const val = disc(a + dx, b + dy, r * 0.58);
+        const dark = Math.max(0, 1 - val / Math.max(bgVal, 1));
+        if (dark > best) best = dark;
+      }
+      return best;
+    };
     const L = lay(n), ans = [];
     for (let i = 0; i < n; i++) {
-      let pa = 0;
-      for (let j = 0; j < O - 1; j++) {
+      let pa = 0, pc = 0;
+      for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
-        pa += disc(a + L.sp / 2, b, Math.min(1, .8 * (L.sp / 2 - L.r)));
+        const gapX = j < O - 1 ? a + L.sp * 0.5 : a - L.sp * 0.5;
+        const dGap = disc(gapX, b, Math.min(1.1, 0.75 * Math.max(0.8, L.sp * 0.5 - L.r * 0.6)));
+        if (dGap > 20) { pa += dGap; pc++; }
       }
-      pa = Math.max(pa / (O - 1), 1);
+      pa = Math.max(pc ? pa / pc : 220, 1);
       const s = Array.from({ length: O }, (_, j) => {
         const [a, b] = L.p(i, j);
-        return Math.max(0, 1 - disc(a, b, .6 * L.r) / pa);
+        return bubDarkness(a, b, L.r, pa);
       });
       const mx = Math.max(...s);
-      if (mx < .25) ans.push('');
+      if (mx < .22) ans.push('');
       else {
-        const m = s.map((v, j) => v >= Math.max(.25, .6 * mx) ? j : -1).filter(j => j >= 0);
+        const thresh = Math.max(.22, .58 * mx);
+        const m = s.map((v, j) => v >= thresh ? j : -1).filter(j => j >= 0);
         ans.push(m.length > 1 ? '*' : Q[m[0]]);
       }
     }
