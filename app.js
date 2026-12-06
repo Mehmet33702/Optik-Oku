@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.9.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -31,7 +31,7 @@
     return node;
   };
 
-  let n = 100, O = 5, P = 60, T = 'f', full, cur, stream, fcb, pend, sc = {}, resetArmed = false;
+  let n = 100, O = 5, P = 60, T = 'f', cur, stream, fcb, pend, cam = null, resetArmed = false;
   let I = Object.create(null), keys = Object.create(null), res = [], theme = 'auto';
 
   /* ---- Girdi & Nesne Temizleme Yardımcıları ---- */
@@ -128,8 +128,7 @@
       const targetId = head.dataset.acc;
       const body = document.getElementById(targetId);
       if (!body) return;
-      const isExpanded = head.getAttribute('aria-expanded') === 'true';
-      const nextState = !isExpanded;
+      const nextState = head.getAttribute('aria-expanded') !== 'true';
       head.setAttribute('aria-expanded', String(nextState));
       body.hidden = !nextState;
     };
@@ -181,16 +180,21 @@
     ? { mk: [[6.5, 6.5], [99, 6.5], [99, 84.5], [6.5, 84.5]], a: [.85, 1.55] }
     : { mk: [[12, 12], [198, 12], [198, 285], [12, 285]], a: [.45, .95] };
 
-  function lay(n) {
-    if (T === 'm') return { R: 10, C: 2, cw: 46.5, sp: 6.6, rp: 5.9, r: 2.3, y0: 0, p: (i, j) => [18 + ((i / 10) | 0) * 46.5 + j * 6.6, 31 + (i % 10) * 5.9] };
+  function lay(qCount) {
+    if (T === 'm') {
+      return {
+        R: 10, C: 2, cw: 46.5, sp: 6.6, rp: 5.9, r: 2.3, y0: 0,
+        p: (i, j) => [18 + ((i / 10) | 0) * 46.5 + j * 6.6, 31 + (i % 10) * 5.9]
+      };
+    }
     const y0 = 297 * (1 - P / 100), top = y0 + 15.2, H = 275.5 - top,
-      Rm = Math.min(25, Math.floor(H / 5.2) + 1), C = Math.ceil(n / Rm), R = Math.ceil(n / C),
-      cw = n === 20 && C === 1 ? 90 : 180 / C, rp = Math.min(n === 20 ? 5.9 : 7.5, H / Math.max(1, R - 1)),
+      Rm = Math.min(25, Math.floor(H / 5.2) + 1), C = Math.ceil(qCount / Rm), R = Math.ceil(qCount / C),
+      cw = qCount === 20 && C === 1 ? 90 : 180 / C, rp = Math.min(qCount === 20 ? 5.9 : 7.5, H / Math.max(1, R - 1)),
       sp = Math.min(10, (cw - 12) / O), r = Math.min(3.2, .42 * sp, .38 * rp), ox = 15 + (180 - cw * C) / 2;
     return { R, C, cw, sp, rp, r, y0, p: (i, j) => [ox + ((i / R) | 0) * cw + 10 + j * sp, top + (i % R) * rp] };
   }
 
-  function sheet(n, k = 10) {
+  function sheet(qCount, k = 10) {
     const c = document.createElement('canvas');
     c.width = 210 * k; c.height = 297 * k;
     const x = c.getContext('2d');
@@ -207,7 +211,7 @@
       G = '#d9d9d9';
 
     sq(12, 12, 12); sq(198, 12, 8); sq(198, 285, 8); sq(12, 285, 8);
-    const L = lay(n), q = Q.slice(0, O), y0 = L.y0, eg = I.ex ? 6 : 2.5, hb0 = y0 - 7 - (21 + 8 + eg + 16 + 3), hb = Math.min(hb0, 49);
+    const L = lay(qCount), q = Q.slice(0, O), y0 = L.y0, eg = I.ex ? 6 : 2.5, hb0 = y0 - 7 - (21 + 8 + eg + 16 + 3), hb = Math.min(hb0, 49);
 
     if (!I.hide) {
       const hl = [];
@@ -223,7 +227,7 @@
       if (I.ex) tx(I.ex, 105, cy + 4.2, 3.6, 'center', 1);
       cy += eg;
       box(20, cy, 170, 16); box(156, cy, 34, 16);
-      tx('SORU SAYISI', 173, cy + 4.2, 3, 'center', 1); ln(156, cy + 5.8, 190); tx(n, 173, cy + 13.5, 7, 'center', 1);
+      tx('SORU SAYISI', 173, cy + 4.2, 3, 'center', 1); ln(156, cy + 5.8, 190); tx(qCount, 173, cy + 13.5, 7, 'center', 1);
       [['SINAV TARİHİ', I.dt], ['SINAV BAŞL. SAATİ', I.tm], ['SINAV YERİ', I.yr]].forEach(([t, v], i) => {
         const y = cy + 4.2 + i * 5;
         tx(t, 23, y, 3.2, 'left', 1); tx(':', 58, y, 3.2);
@@ -250,18 +254,18 @@
 
     tx('Kurşun kalemle baloncuğu tamamen doldurun · köşelerdeki siyah kareleri kapatmayın', 105, y0 - 3.3, 2.8, 'center');
     x.fillStyle = G; x.fillRect(0, y0, 210, 9); x.fillStyle = '#000'; tx('CEVAPLAR', 105, y0 + 6.2, 4.6, 'center', 1);
-    for (let i = 0; i < n; i++) if ((i % L.R) % 2) {
+    for (let i = 0; i < qCount; i++) if ((i % L.R) % 2) {
       const [a, b] = L.p(i, 0);
       x.fillStyle = '#ececec'; x.fillRect(a - 9, b - L.rp / 2, 9 + (O - 1) * L.sp + L.r + 3, L.rp);
     }
     x.lineWidth = .3;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < qCount; i++) {
       const [a, b] = L.p(i, 0);
       x.fillStyle = '#000'; tx(i + 1, a - L.r - 1.4, b + 1.2, L.rp > 6.4 ? 4 : 3.3, 'right', 1);
       x.textAlign = 'center'; x.font = (L.r * 1.15).toFixed(2) + 'px sans-serif';
       for (let j = 0; j < O; j++) {
         const [u, w] = L.p(i, j);
-        x.fillStyle = '#000'; bub(u, w, L.r); x.fillStyle = '#b0b0b0'; x.fillText(q[j], u, w + L.r * .4);
+        x.fillStyle = '#000'; bub(u, w, L.r); x.fillStyle = '#7b7b7b'; x.fillText(q[j], u, w + L.r * .4);
       }
     }
     x.fillStyle = '#000'; tx('Optik Oku v' + APP_VERSION + ' · A4 gerçek boyut (%100)', 105, 291.5, 2.6, 'center');
@@ -276,6 +280,7 @@
     x.fillStyle = '#fff'; x.fillRect(0, 0, 105, 90);
     x.fillStyle = x.strokeStyle = '#000'; x.lineWidth = .25;
     const sq = (a, b, s) => x.fillRect(a - s / 2, b - s / 2, s, s),
+      bub = (a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke(); },
       tx = (t, a, b, z, al, bd) => { x.textAlign = al || 'left'; x.font = (bd ? 'bold ' : '') + z + 'px sans-serif'; x.fillText(t, a, b); };
     sq(6.5, 6.5, 9.5); sq(99, 6.5, 6.5); sq(99, 84.5, 6.5); sq(6.5, 84.5, 6.5);
     tx('Ad Soyad:', 13, 7.6, 3.2, 'left', 1); x.beginPath(); x.moveTo(38, 8.2); x.lineTo(92, 8.2); x.stroke();
@@ -293,7 +298,7 @@
       x.textAlign = 'center'; x.font = (L.r * 1.15).toFixed(2) + 'px sans-serif';
       for (let j = 0; j < O; j++) {
         const [u, w] = L.p(i, j);
-        x.fillStyle = '#000'; x.beginPath(); x.arc(u, w, L.r, 0, 7); x.stroke(); x.fillStyle = '#b0b0b0'; x.fillText(q[j], u, w + L.r * .4);
+        x.fillStyle = '#000'; bub(u, w, L.r); x.fillStyle = '#7b7b7b'; x.fillText(q[j], u, w + L.r * .4);
       }
     }
     return c;
@@ -304,8 +309,15 @@
     c.width = 2100; c.height = 2970;
     const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 2100, 2970);
-    x.drawImage(m, 1020, 2040);
+    x.strokeStyle = '#cbd5e1'; x.setLineDash([8, 8]); x.lineWidth = 2;
+    x.strokeRect(1050, 1980, 1050, 990);
+    x.setLineDash([]);
+    x.drawImage(m, 1050, 2025);
     return c;
+  }
+
+  function getPrintableCanvas() {
+    return T === 'm' ? sixUp(cur) : cur;
   }
 
   function makePDF(jpg, pw, ph) {
@@ -421,54 +433,50 @@
     };
   }
 
-  
-  function measureSharpness(gray, W, H, P) {
-    if (!P || P.length < 4) return 0;
-    const xs = P.map(p => p.x), ys = P.map(p => p.y);
-    const x0 = Math.max(1, Math.floor(Math.min(...xs)));
-    const x1 = Math.min(W - 2, Math.ceil(Math.max(...xs)));
-    const y0 = Math.max(1, Math.floor(Math.min(...ys)));
-    const y1 = Math.min(H - 2, Math.ceil(Math.max(...ys)));
-    if (x1 <= x0 + 8 || y1 <= y0 + 8) return 0;
-    const stepX = Math.max(1, Math.floor((x1 - x0) / 140));
-    const stepY = Math.max(1, Math.floor((y1 - y0) / 140));
-    let sum = 0, sumSq = 0, count = 0;
-    for (let y = y0; y < y1; y += stepY) {
-      for (let x = x0; x < x1; x += stepX) {
-        const idx = y * W + x;
-        const gx = gray[idx + 1] - gray[idx - 1];
-        const gy = gray[idx + W] - gray[idx - W];
-        const mag = Math.abs(gx) + Math.abs(gy);
-        sum += mag;
-        sumSq += mag * mag;
-        count++;
-      }
-    }
-    if (!count) return 0;
-    const mean = sum / count;
-    return Math.max(0, (sumSq / count) - mean * mean);
-  }
+  let _bufN = 0, _g = null, _S = null, _bin = null, _stk = null;
 
-  function readSheet(src, sw, sh, ms, n) {
+  function readSheet(src, sw, sh, ms, qCount, fastPreview = false) {
     const f = Math.min(1, ms / Math.max(sw, sh)), W = Math.round(sw * f), H = Math.round(sh * f), N = W * H;
     wk.width = W; wk.height = H; wx.drawImage(src, 0, 0, W, H);
-    const px = wx.getImageData(0, 0, W, H).data, g = new Float32Array(N), fail = m => ({ ok: false, m, W, H });
-    for (let i = 0; i < N; i++) g[i] = .299 * px[i * 4] + .587 * px[i * 4 + 1] + .114 * px[i * 4 + 2];
-    const w1 = W + 1, S = new Float64Array(w1 * (H + 1));
-    for (let y = 0; y < H; y++) {
-      let r = 0;
-      for (let x = 0; x < W; x++) { r += g[y * W + x]; S[(y + 1) * w1 + x + 1] = S[y * w1 + x + 1] + r; }
+    const px = wx.getImageData(0, 0, W, H).data, fail = m => ({ ok: false, m, W, H });
+
+    if (N > _bufN) {
+      _bufN = N;
+      _g = new Float32Array(N);
+      _bin = new Uint8Array(N);
+      _stk = new Int32Array(N);
     }
-    const k = Math.max(8, Math.round(Math.max(W, H) / 14)), bin = new Uint8Array(N);
-    for (let y = 0; y < H; y++) {
-      const y0 = Math.max(0, y - k), y1 = Math.min(H, y + k + 1);
-      for (let x = 0; x < W; x++) {
-        const x0 = Math.max(0, x - k), x1 = Math.min(W, x + k + 1);
-        const m = (S[y1 * w1 + x1] - S[y0 * w1 + x1] - S[y1 * w1 + x0] + S[y0 * w1 + x0]) / ((x1 - x0) * (y1 - y0));
-        if (g[y * W + x] < m * .72) bin[y * W + x] = 1;
+    const w1 = W + 1, reqS = w1 * (H + 1);
+    if (!_S || _S.length < reqS) _S = new Float64Array(reqS);
+
+    const g = _g, S = _S, bin = _bin, stk = _stk;
+    bin.fill(0, 0, N);
+    for (let x = 0; x <= W; x++) S[x] = 0;
+
+    for (let y = 0, p = 0, spRow = w1; y < H; y++, spRow += w1) {
+      let r = 0;
+      S[spRow] = 0;
+      for (let x = 0; x < W; x++, p++) {
+        const idx = p << 2;
+        const lum = .299 * px[idx] + .587 * px[idx + 1] + .114 * px[idx + 2];
+        g[p] = lum;
+        r += lum;
+        S[spRow + x + 1] = S[spRow - w1 + x + 1] + r;
       }
     }
-    const stk = new Int32Array(N), C = [], lim = Math.max(W, H) * .2;
+
+    const k = Math.max(8, Math.round(Math.max(W, H) / 14));
+    for (let y = 0; y < H; y++) {
+      const y0 = y > k ? y - k : 0, y1 = y + k + 1 < H ? y + k + 1 : H;
+      const r0 = y0 * w1, r1 = y1 * w1, rowOff = y * W, dy = y1 - y0;
+      for (let x = 0; x < W; x++) {
+        const x0 = x > k ? x - k : 0, x1 = x + k + 1 < W ? x + k + 1 : W;
+        const m = (S[r1 + x1] - S[r0 + x1] - S[r1 + x0] + S[r0 + x0]) / ((x1 - x0) * dy);
+        if (g[rowOff + x] < m * .72) bin[rowOff + x] = 1;
+      }
+    }
+
+    const C = [], lim = Math.max(W, H) * .2, minArea = Math.max(16, Math.round(N * 0.000035));
     for (let i = 0; i < N; i++) if (bin[i] === 1) {
       let sp = 0, a = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
       stk[sp++] = i; bin[i] = 2;
@@ -481,48 +489,55 @@
         if (y > 0 && bin[p - W] === 1) { bin[p - W] = 2; stk[sp++] = p - W; }
         if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
       }
-      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-      const aspect = bw / bh;
-      if (a >= 20 && aspect > .65 && aspect < 1.54 && a / (bw * bh) > .62 && Math.max(bw, bh) < lim) C.push({ a, x: sx / a, y: sy / a });
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, aspect = bw / bh;
+      if (a >= minArea && aspect > .64 && aspect < 1.56 && a / (bw * bh) > .60 && Math.max(bw, bh) < lim) {
+        C.push({ a, x: sx / a, y: sy / a });
+      }
     }
+
     C.sort((p, q) => q.a - p.a);
     const M = C.slice(0, 4);
-    if (M.length < 4) return fail('Köşe işaretleri bulunamadı · kağıdı tam hizalayın');
-    if (M[0].a < 1.3 * M[1].a || M[3].a < .45 * M[1].a) return fail('Köşe işaretleri net değil · ışığı artırın');
-    const big = M[0], cx = M.reduce((s, p) => s + p.x, 0) / 4, cy = M.reduce((s, p) => s + p.y, 0) / 4;
+    if (M.length < 4) return fail('Köşe kareleri bulunamadı · kağıdı tam hizalayın');
+    if (M[0].a < 1.25 * M[1].a || M[3].a < .42 * M[1].a) return fail('Köşe kareleri net değil · ışığı artırın');
+
+    const big = M[0], cx = (M[0].x + M[1].x + M[2].x + M[3].x) * .25, cy = (M[0].y + M[1].y + M[2].y + M[3].y) * .25;
     M.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
     const o = M.indexOf(big), P = [0, 1, 2, 3].map(i => M[(o + i) % 4]);
     const ar = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) / Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
     const G = geo();
     if (ar < G.a[0] || ar > G.a[1]) return fail('Sayfanın tamamı kadraja sığmıyor');
+
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
+    const step = fastPreview ? 0.5 : 0.35;
     const disc = (a, b, r) => {
       let t = 0, c = 0;
-      for (let i = -1; i <= 1; i += .35) for (let j = -1; j <= 1; j += .35) if (i * i + j * j <= 1) {
-        const [u, v] = pr(a + i * r, b + j * r);
-        if (u >= 0 && v >= 0 && u < W && v < H) { t += g[(v | 0) * W + (u | 0)]; c++; }
+      for (let i = -1; i <= 1.001; i += step) {
+        const ii = i * i;
+        for (let j = -1; j <= 1.001; j += step) {
+          if (ii + j * j <= 1) {
+            const [u, v] = pr(a + i * r, b + j * r);
+            if (u >= 0 && v >= 0 && u < W && v < H) { t += g[(v | 0) * W + (u | 0)]; c++; }
+          }
+        }
       }
       return c ? t / c : 255;
     };
+
     const bubDarkness = (a, b, r, rowBg) => {
       const ringSamples = [
-        disc(a - r * 1.45, b, r * 0.35),
-        disc(a + r * 1.45, b, r * 0.35),
-        disc(a, b - r * 1.25, r * 0.35),
-        disc(a, b + r * 1.25, r * 0.35)
+        disc(a - r * 1.35, b, r * 0.28),
+        disc(a + r * 1.35, b, r * 0.28),
+        disc(a, b - r * 1.15, r * 0.28),
+        disc(a, b + r * 1.15, r * 0.28)
       ].filter(v => v > 15);
       const localBg = ringSamples.length
         ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
         : rowBg;
       const refBg = Math.max(localBg, 25);
-
-      const jit = Math.min(0.75, r * 0.24);
-      const offsets = [
-        [0, 0],
-        [-jit, 0], [jit, 0], [0, -jit], [0, jit],
-        [-jit * 0.7, -jit * 0.7], [jit * 0.7, -jit * 0.7],
-        [-jit * 0.7, jit * 0.7], [jit * 0.7, jit * 0.7]
-      ];
+      const jit = Math.min(0.65, r * 0.22);
+      const offsets = fastPreview
+        ? [[0, 0], [-jit, 0], [jit, 0]]
+        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]];
       let best = 0;
       for (const [dx, dy] of offsets) {
         const val = disc(a + dx, b + dy, r * 0.54);
@@ -531,8 +546,9 @@
       }
       return best;
     };
-    const L = lay(n), ans = [];
-    for (let i = 0; i < n; i++) {
+
+    const L = lay(qCount), ans = new Array(qCount), scores = new Array(O);
+    for (let i = 0; i < qCount; i++) {
       let pa = 0, pc = 0;
       for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
@@ -541,58 +557,132 @@
         if (dGap > 20) { pa += dGap; pc++; }
       }
       pa = Math.max(pc ? pa / pc : 220, 1);
-      const s = Array.from({ length: O }, (_, j) => {
+
+      let mx = 0, second = 0, mxIdx = 0;
+      for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
-        return bubDarkness(a, b, L.r, pa);
-      });
-      const sorted = [...s].sort((a, b) => b - a);
-      const mx = sorted[0] || 0;
-      const second = sorted[1] || 0;
-      if (mx < .22) {
-        ans.push('');
-      } else if (mx >= .38 && second >= .28 && (mx - second) < .055) {
-        ans.push('*');
-      } else {
-        const bestIdx = s.indexOf(mx);
-        ans.push(Q[bestIdx]);
+        const d = bubDarkness(a, b, L.r, pa);
+        scores[j] = d;
+        if (d > mx) {
+          second = mx;
+          mx = d;
+          mxIdx = j;
+        } else if (d > second) {
+          second = d;
+        }
       }
+
+      if (mx < .21) ans[i] = '';
+      else if (mx >= .38 && second >= .28 && (mx - second) < .055) ans[i] = '*';
+      else ans[i] = Q[mxIdx];
     }
-    const sharpness = measureSharpness(g, W, H, P);
-    const snap = document.createElement('canvas');
-    snap.width = W;
-    snap.height = H;
-    snap.getContext('2d').drawImage(wk, 0, 0);
-    return { ok: true, a: ans, W, H, pr, L, P, snap, sharpness, T, O, P_area: P };
+
+    let snap = null;
+    if (!fastPreview) {
+      snap = document.createElement('canvas');
+      snap.width = W;
+      snap.height = H;
+      snap.getContext('2d').drawImage(wk, 0, 0);
+    }
+    return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
   }
 
+  /* ---- Kağıt Dışını Kırpma (Perspektif Düzeltme) & Doğru/Yanlış Görsel İşaretleme ---- */
+  function warpPaperSnapshot(snap, pr, formType) {
+    const paperW = formType === 'm' ? 105 : 210;
+    const paperH = formType === 'm' ? 90 : 297;
+    const pxPerMm = formType === 'm' ? 6 : 4.2; // Tam sayfa: 882x1247 px, Mini: 630x540 px
+    const outW = Math.round(paperW * pxPerMm);
+    const outH = Math.round(paperH * pxPerMm);
 
-  /* ---- Kağıt Üzerinde Doğru / Yanlış Görsel İşaretleme ---- */
+    const srcCtx = snap.getContext('2d', { willReadFrequently: true });
+    const sw = snap.width, sh = snap.height;
+    const srcData = srcCtx.getImageData(0, 0, sw, sh).data;
+
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = outW;
+    outCanvas.height = outH;
+    const outCtx = outCanvas.getContext('2d');
+    const outImg = outCtx.createImageData(outW, outH);
+    const dst = outImg.data;
+
+    const invScale = 1 / pxPerMm;
+    for (let dy = 0; dy < outH; dy++) {
+      const mmY = dy * invScale;
+      let dstOff = dy * outW * 4;
+      for (let dx = 0; dx < outW; dx++, dstOff += 4) {
+        const mmX = dx * invScale;
+        const [sx, sy] = pr(mmX, mmY);
+        const ix = sx | 0;
+        const iy = sy | 0;
+        if (ix >= 0 && iy >= 0 && ix < sw - 1 && iy < sh - 1) {
+          const fx = sx - ix;
+          const fy = sy - iy;
+          const w00 = (1 - fx) * (1 - fy);
+          const w10 = fx * (1 - fy);
+          const w01 = (1 - fx) * fy;
+          const w11 = fx * fy;
+
+          const p00 = (iy * sw + ix) * 4;
+          const p10 = p00 + 4;
+          const p01 = p00 + sw * 4;
+          const p11 = p01 + 4;
+
+          dst[dstOff] = srcData[p00] * w00 + srcData[p10] * w10 + srcData[p01] * w01 + srcData[p11] * w11;
+          dst[dstOff + 1] = srcData[p00 + 1] * w00 + srcData[p10 + 1] * w10 + srcData[p01 + 1] * w01 + srcData[p11 + 1] * w11;
+          dst[dstOff + 2] = srcData[p00 + 2] * w00 + srcData[p10 + 2] * w10 + srcData[p01 + 2] * w01 + srcData[p11 + 2] * w11;
+          dst[dstOff + 3] = 255;
+        } else if (ix >= 0 && iy >= 0 && ix < sw && iy < sh) {
+          const p = (iy * sw + ix) * 4;
+          dst[dstOff] = srcData[p];
+          dst[dstOff + 1] = srcData[p + 1];
+          dst[dstOff + 2] = srcData[p + 2];
+          dst[dstOff + 3] = 255;
+        } else {
+          dst[dstOff] = 255;
+          dst[dstOff + 1] = 255;
+          dst[dstOff + 2] = 255;
+          dst[dstOff + 3] = 255;
+        }
+      }
+    }
+    outCtx.putImageData(outImg, 0, 0);
+    return { canvas: outCanvas, pxPerMm, paperW, paperH };
+  }
+
   function buildAnnotatedSheet(item) {
     const k = keys[item.n] || [];
     const formType = item.T || T;
     const optCount = item.O || O;
-    const areaPct = item.P_area || P;
 
-    // Eğer okuma sırasında yakalanan gerçek kağıt görüntüsü (snap + pr) varsa doğrudan onun üstüne çiz
     if (item.snap && item.pr && item.L) {
-      const c = document.createElement('canvas');
-      c.width = item.snap.width;
-      c.height = item.snap.height;
+      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType);
       const ctx = c.getContext('2d');
-      ctx.drawImage(item.snap, 0, 0);
+      const rad = Math.max(5, item.L.r * pxPerMm * 1.08);
 
-      const [p0x, p0y] = item.pr(0, 0);
-      const [p1x, p1y] = item.pr(10, 0);
-      const mmScale = Math.hypot(p1x - p0x, p1y - p0y) / 10;
-      const rad = Math.max(4, item.L.r * mmScale * 1.05);
+      // Kağıdın dış kenar sınırını ve 4 köşe hizalama karesini belirgin karelerle çiz
+      ctx.save();
+      ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
+      ctx.strokeStyle = '#1d4ed8';
+      ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
 
-      // Köşe işaretlerini vurgula
-      if (item.P) {
-        ctx.lineWidth = Math.max(2, mmScale * 0.5);
-        ctx.strokeStyle = 'rgba(37, 99, 235, 0.75)';
-        item.P.forEach(pt => ctx.strokeRect(pt.x - 6, pt.y - 6, 12, 12));
-      }
+      const corners = formType === 'm'
+        ? [[6.5, 6.5, 11], [99, 6.5, 8.5], [99, 84.5, 8.5], [6.5, 84.5, 8.5]]
+        : [[12, 12, 14], [198, 12, 10.5], [198, 285, 10.5], [12, 285, 10.5]];
 
+      corners.forEach(([mx, my, sz]) => {
+        const half = (sz * pxPerMm) / 2;
+        const cxp = mx * pxPerMm;
+        const cyp = my * pxPerMm;
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
+        ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
+        ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
+        ctx.strokeStyle = '#2563eb';
+        ctx.strokeRect(cxp - half, cyp - half, half * 2, half * 2);
+      });
+      ctx.restore();
+
+      // Doğru, yanlış ve doğru şık işaretlemeleri (düzleştirilmiş kağıt mm koordinatları üzerinde)
       for (let i = 0; i < item.n; i++) {
         const userAns = item.a[i] || '';
         const keyAns = k[i] || '';
@@ -600,23 +690,23 @@
         const keyIdx = Q.indexOf(keyAns);
 
         if (userAns === '*') {
-          // Çoklu işaretleme: tüm şıkların etrafına kırmızı uyarı çizgisi
           for (let j = 0; j < optCount; j++) {
-            const [ux, uy] = item.pr(...item.L.p(i, j));
-            ctx.lineWidth = Math.max(2, mmScale * 0.55);
+            const [mmX, mmY] = item.L.p(i, j);
+            const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+            ctx.lineWidth = Math.max(2.2, pxPerMm * 0.55);
             ctx.strokeStyle = '#dc2626';
             ctx.beginPath();
             ctx.arc(ux, uy, rad, 0, Math.PI * 2);
             ctx.stroke();
           }
         } else if (userIdx >= 0 && userIdx < optCount) {
-          const [ux, uy] = item.pr(...item.L.p(i, userIdx));
+          const [mmX, mmY] = item.L.p(i, userIdx);
+          const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
           const hasKey = keyIdx >= 0 && keyIdx < optCount;
           const isCorrect = hasKey && userAns === keyAns;
 
-          ctx.lineWidth = Math.max(2.4, mmScale * 0.65);
+          ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
           if (!hasKey) {
-            // Anahtar yoksa okunan işareti mavi halka ile göster
             ctx.fillStyle = 'rgba(37, 99, 235, 0.25)';
             ctx.strokeStyle = '#2563eb';
             ctx.beginPath();
@@ -624,7 +714,6 @@
             ctx.fill();
             ctx.stroke();
           } else if (isCorrect) {
-            // DOĞRU: Yeşil dolgulu vurgu + onay işareti
             ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
             ctx.strokeStyle = '#15803d';
             ctx.beginPath();
@@ -638,7 +727,6 @@
             ctx.lineTo(ux + rad * 0.5, uy - rad * 0.38);
             ctx.stroke();
           } else {
-            // YANLIŞ: Kırmızı vurgu + çarpı işareti
             ctx.fillStyle = 'rgba(220, 38, 38, 0.32)';
             ctx.strokeStyle = '#dc2626';
             ctx.beginPath();
@@ -655,11 +743,11 @@
           }
         }
 
-        // Yanlış veya boş soruda doğru cevabı mavi halka ile göster
         if (keyIdx >= 0 && keyIdx < optCount && userAns !== keyAns) {
-          const [kx, ky] = item.pr(...item.L.p(i, keyIdx));
+          const [kmmX, kmmY] = item.L.p(i, keyIdx);
+          const kx = kmmX * pxPerMm, ky = kmmY * pxPerMm;
           ctx.save();
-          ctx.lineWidth = Math.max(2.2, mmScale * 0.6);
+          ctx.lineWidth = Math.max(2.4, pxPerMm * 0.6);
           ctx.strokeStyle = '#2563eb';
           ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
           ctx.beginPath();
@@ -672,170 +760,317 @@
       return c;
     }
 
-    // Yedek çizim: şablon kağıt üzerinde işaretleme
-    const base = formType === 'm' ? miniSheet(6) : sheet(item.n, 6);
-    return base;
+    return formType === 'm' ? miniSheet(6) : sheet(item.n, 6);
+  }
+
+  let _activePicker = null;
+  function closeQuickPicker() {
+    if (_activePicker) {
+      _activePicker.remove();
+      _activePicker = null;
+    }
+  }
+  document.addEventListener('click', closeQuickPicker);
+
+  function showQuickOptionPicker(anchorEl, qIdx, currentVal, opts, onSelect) {
+    closeQuickPicker();
+    const pop = el('div', { className: 'opt-pop', role: 'dialog', 'aria-label': `${qIdx + 1}. soru şık seçimi` });
+    pop.onclick = e => e.stopPropagation();
+
+    const title = el('span', { className: 'opt-pop-lbl', text: `${qIdx + 1}. Soru:` });
+    pop.append(title);
+
+    const choices = [...opts, ''];
+    for (const ch of choices) {
+      const label = ch || 'Boş';
+      const isAct = currentVal === ch;
+      const b = el('button', {
+        type: 'button',
+        className: 'opt-pop-btn' + (isAct ? ' act' : '') + (!ch ? ' clr' : ''),
+        text: label
+      });
+      b.onclick = () => {
+        closeQuickPicker();
+        onSelect(ch);
+      };
+      pop.append(b);
+    }
+
+    document.body.append(pop);
+    _activePicker = pop;
+
+    const rect = anchorEl.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - popRect.width / 2;
+    left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, left));
+    let top = rect.top - popRect.height - 8;
+    if (top < 8) top = Math.min(window.innerHeight - popRect.height - 8, rect.bottom + 8);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  }
+
+  let _sheetFilter = 'all';
+
+  function buildAnswerSheetGrid(answers, totalQ, optCount, keyArr, onChangeQ, filterMode = 'all') {
+    const opts = Q.slice(0, optCount);
+    const colsCount = totalQ <= 20 ? 2 : (totalQ <= 50 ? 3 : 4);
+    const colSize = Math.ceil(totalQ / colsCount);
+
+    const grid = el('div', {
+      className: 'opt-sheet-grid',
+      style: `--grid-cols:${colsCount}`
+    });
+
+    for (let c = 0; c < colsCount; c++) {
+      const start = c * colSize;
+      const end = Math.min(totalQ, start + colSize);
+      if (start >= end) continue;
+
+      const colEl = el('div', { className: 'opt-col' }, [
+        el('div', { className: 'opt-col-hdr', text: `${start + 1}–${end}` })
+      ]);
+
+      for (let q = start; q < end; q++) {
+        const userAns = answers[q] || '';
+        const keyAns = (keyArr && keyArr[q]) || '';
+        const isDouble = userAns === '*';
+        const isWrong = Boolean(userAns && !isDouble && keyAns && userAns !== keyAns);
+        const isEmpty = !userAns;
+
+        if (filterMode === 'err' && !(isDouble || isWrong)) continue;
+        if (filterMode === 'empty' && !isEmpty) continue;
+
+        let cls = 'opt-ans-pill';
+        let displayAns = userAns || '–';
+
+        if (isDouble) {
+          cls += ' no';
+          displayAns = 'ÇİFT';
+        } else if (userAns) {
+          if (!keyAns) cls += ' marked';
+          else if (userAns === keyAns) cls += ' ok';
+          else cls += ' no';
+        } else if (keyAns) {
+          cls += ' empty-key';
+          displayAns = `– (${keyAns})`;
+        }
+
+        const pill = el('button', {
+          type: 'button',
+          className: cls,
+          title: keyAns && userAns && userAns !== keyAns
+            ? `${q + 1}. soru · Okunan: ${userAns} (Doğru: ${keyAns})`
+            : `${q + 1}. soru`
+        }, [
+          el('span', { className: 'opt-qnum', text: `${q + 1}.` }),
+          el('span', { className: 'opt-ans-val', text: displayAns })
+        ]);
+
+        pill.onclick = (ev) => {
+          ev.stopPropagation();
+          showQuickOptionPicker(pill, q, userAns, opts, nextVal => onChangeQ(q, nextVal));
+        };
+
+        colEl.append(pill);
+      }
+
+      if (colEl.childElementCount > 1) {
+        grid.append(colEl);
+      }
+    }
+
+    if (!grid.childElementCount) {
+      grid.append(el('div', { className: 'opt-empty-note', text: 'Bu filtreye uyan soru bulunmuyor.' }));
+    }
+    return grid;
   }
 
   function createAnnotatedBlock(item) {
     const wrap = el('div', { className: 'sheet-annotate' });
     const canvas = buildAnnotatedSheet(item);
     const legend = el('div', { className: 'sheet-legend' }, [
-      el('span', {}, [el('i', { className: 'leg-dot leg-ok' }), 'Doğru işaret']),
-      el('span', {}, [el('i', { className: 'leg-dot leg-no' }), 'Yanlış işaret']),
-      el('span', {}, [el('i', { className: 'leg-dot leg-key' }), 'Olması gereken doğru şık'])
+      el('span', {}, [el('i', { className: 'leg-sq' }), 'Köşe']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-ok' }), 'Doğru']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-no' }), 'Yanlış']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-key' }), 'Doğru şık'])
     ]);
     wrap.append(canvas, legend);
     return wrap;
   }
 
-  /* ---- Kamera ---- */
+  /* ---- Sade Kamera Okuma Modeli (Tek Geçiş + Canlı Rehber + Tek Tuşla Yakalama) ---- */
   const cv = $('#cv'), cx = cv.getContext('2d');
 
-  async function camStart(cb, multi) {
+  async function camStart(onRead, multi) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       msg('Bu tarayıcı kamera erişimini desteklemiyor');
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: 'environment', width: { ideal: 1600 }, height: { ideal: 1200 } },
         audio: false
       });
     } catch (e) {
       msg('Kamera açılamadı: ' + cleanText(e.message, 80));
       return;
     }
+
     const v = $('#v');
     v.srcObject = stream;
     await v.play();
-    sc = {
-      cb,
-      multi,
-      last: null,
-      lastMeta: null,
-      bestHiRes: null,
+
+    cam = {
+      active: true,
       paused: false,
-      scanning: false,
-      auto: true,
-      stableCount: 0,
-      lastSig: '',
-      cooldownUntil: Date.now() + 900
+      multi: Boolean(multi),
+      onRead,
+      current: null,
+      timer: null
     };
+
+    $('#cap').disabled = true;
+    $('#ct').textContent = 'Kağıdı 4 köşe karesi görünecek şekilde hizalayın…';
     $('#cam').hidden = false;
-    loop();
+    camLoop();
   }
 
   function closeCam() {
+    if (cam) {
+      cam.active = false;
+      clearTimeout(cam.timer);
+      cam = null;
+    }
     $('#cam').hidden = true;
     $('#rm').hidden = true;
-    sc.scanning = false;
-    if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null;
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
     $('#v').srcObject = null;
   }
 
-  function loop() {
-    if ($('#cam').hidden) return;
-    if (sc.paused || sc.scanning) { setTimeout(loop, 320); return; }
-    const v = $('#v');
-    if (v.videoWidth) {
-      sc.scanning = true;
-      try {
-        const r = readSheet(v, v.videoWidth, v.videoHeight, 1000, n);
-        cv.width = r.W; cv.height = r.H; cx.drawImage(wk, 0, 0);
-        if (r.ok) {
-          ov(r);
-          const curSharp = r.sharpness || 0;
-          if (!sc.bestHiRes || curSharp >= (sc.bestHiRes.sharpness || 0) * 0.96) {
-            const hi = readSheet(v, v.videoWidth, v.videoHeight, 1600, n);
-            if (hi && hi.ok) {
-              sc.bestHiRes = hi;
-            }
-          }
-          const active = sc.bestHiRes || r;
-          sc.last = active.a;
-          sc.lastMeta = active;
+  function drawCamOverlay(r) {
+    const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
+    const scale = Math.hypot(c - a, d - b) / 10;
 
-          const sig = r.a.join(',');
-          const isSharpEnough = curSharp >= 180;
-          if (isSharpEnough && sig === sc.lastSig && r.a.filter(Boolean).length > 0) {
-            sc.stableCount = (sc.stableCount || 0) + 1;
-          } else {
-            sc.lastSig = sig;
-            sc.stableCount = isSharpEnough ? 1 : 0;
-          }
+    if (r.P && r.P.length === 4) {
+      cx.save();
+      cx.lineWidth = Math.max(2.5, scale * 0.45);
+      cx.strokeStyle = 'rgba(34, 197, 94, 0.88)';
+      cx.beginPath();
+      cx.moveTo(r.P[0].x, r.P[0].y);
+      for (let i = 1; i < 4; i++) cx.lineTo(r.P[i].x, r.P[i].y);
+      cx.closePath();
+      cx.stroke();
 
-          const canAuto = sc.auto && Date.now() >= (sc.cooldownUntil || 0) && sc.stableCount >= 2;
-          if (canAuto) {
-            triggerCapture(true);
-            return;
-          }
-
-          const qTag = !isSharpEnough
-            ? 'Sabit tutun'
-            : (sc.auto ? `Oto çekim hazırlanıyor (${Math.min(sc.stableCount, 2)}/2)` : 'Net kare hazır');
-          $('#ct').textContent = `${qTag} · ${active.a.filter(Boolean).length} işaret` + (sc.multi ? ' · ' + res.length + ' kayıtlı' : '');
-        } else {
-          sc.last = null;
-          sc.lastMeta = null;
-          sc.bestHiRes = null;
-          sc.stableCount = 0;
-          sc.lastSig = '';
-          $('#ct').textContent = r.m;
-        }
-        $('#cap').disabled = !r.ok;
-      } finally {
-        sc.scanning = false;
-      }
+      r.P.forEach(p => {
+        cx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+        cx.fillRect(p.x - 10, p.y - 10, 20, 20);
+        cx.strokeStyle = '#22c55e';
+        cx.strokeRect(p.x - 10, p.y - 10, 20, 20);
+      });
+      cx.restore();
     }
-    setTimeout(loop, 320);
-  }
 
-  function ov(r) {
-    const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0), s = Math.hypot(c - a, d - b) / 10;
-    cx.lineWidth = 2.5; cx.strokeStyle = '#22c55e';
-    r.P.forEach(p => cx.strokeRect(p.x - 7, p.y - 7, 14, 14));
     r.a.forEach((v, i) => {
       for (let j = 0; j < O; j++) {
         if (v === Q[j] || v === '*') {
           cx.strokeStyle = v === '*' ? '#ef4444' : '#22c55e';
+          cx.lineWidth = Math.max(2, scale * 0.35);
           const [u, w] = r.pr(...r.L.p(i, j));
-          cx.beginPath(); cx.arc(u, w, r.L.r * s * 1.2, 0, 7); cx.stroke();
+          cx.beginPath();
+          cx.arc(u, w, r.L.r * scale * 1.15, 0, Math.PI * 2);
+          cx.stroke();
         }
       }
     });
   }
 
-  function triggerCapture(isAuto = false) {
-    if (!sc.last) return;
-    const active = sc.bestHiRes || sc.lastMeta || {};
-    const answers = (active.a || sc.last).slice();
-    const meta = active.snap ? active : (sc.lastMeta || {});
-    if (sc.multi) {
-      sc.paused = true;
-      sc.stableCount = 0;
+  function camLoop() {
+    if (!cam || !cam.active) return;
+    if (cam.paused) {
+      cam.timer = setTimeout(camLoop, 200);
+      return;
+    }
+
+    const v = $('#v');
+    if (v.videoWidth && v.videoHeight) {
+      const r = readSheet(v, v.videoWidth, v.videoHeight, 960, n, true);
+      cv.width = r.W;
+      cv.height = r.H;
+      cx.drawImage(wk, 0, 0);
+
+      if (r.ok) {
+        drawCamOverlay(r);
+        cam.current = r;
+        const marked = r.a.filter(Boolean).length;
+        const countInfo = cam.multi ? ` · ${res.length} kayıtlı` : '';
+        $('#ct').textContent = `Hazır (${marked}/${n} işaret)${countInfo}`;
+        $('#cap').disabled = false;
+      } else {
+        cam.current = null;
+        $('#ct').textContent = r.m;
+        $('#cap').disabled = true;
+      }
+    }
+
+    cam.timer = setTimeout(camLoop, 130);
+  }
+
+  const triggerCapture = () => {
+    if (!cam || !cam.current || !cam.current.ok) return;
+    const v = $('#v');
+    let r = null;
+    if (v.videoWidth && v.videoHeight) {
+      const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1800, n, false);
+      if (hiRes.ok) r = hiRes;
+    }
+    if (!r) {
+      r = cam.current;
+      if (!r.snap) {
+        const snap = document.createElement('canvas');
+        snap.width = r.W;
+        snap.height = r.H;
+        snap.getContext('2d').drawImage(wk, 0, 0);
+        r.snap = snap;
+      }
+    }
+    const answers = r.a.slice();
+
+    if (cam.multi) {
+      cam.paused = true;
       pend = {
         n,
         a: answers,
         name: 'Öğrenci ' + (res.length + 1),
-        snap: meta.snap,
-        pr: meta.pr,
-        L: meta.L,
-        P: meta.P,
+        snap: r.snap,
+        pr: r.pr,
+        L: r.L,
+        P: r.P,
         T,
         O,
         P_area: P
       };
       showRes();
-      if (isAuto) msg('Net ve sabit kare otomatik yakalandı');
     } else {
-      sc.cb(answers, '', meta);
+      const cb = cam.onRead;
       closeCam();
+      if (typeof cb === 'function') cb(answers);
     }
-  }
-
-  $('#cap').onclick = () => triggerCapture(false);
+  };
+  $('#cap').onclick = triggerCapture;
+  $('#cv').onclick = () => {
+    if (cam && cam.active && !cam.paused && cam.current && cam.current.ok) triggerCapture();
+  };
+  document.addEventListener('keydown', e => {
+    if (cam && cam.active && !cam.paused && (e.key === ' ' || e.key === 'Enter' || e.key === 'AudioVolumeUp' || e.key === 'AudioVolumeDown')) {
+      if (cam.current && cam.current.ok) {
+        e.preventDefault();
+        triggerCapture();
+      }
+    }
+  });
 
   function showRes() {
     const g = grade(pend), k = keys[pend.n] || [], rm = $('#rm');
@@ -856,40 +1091,57 @@
       el('div', { className: 'stat hi' }, [el('span', { text: 'Puan' }), el('b', { text: g.t ? g.p.toFixed(1) : '–' })])
     ]);
 
-    const rowsCount = Math.ceil(pend.n / 10);
-    const chips = el('div', {
-      className: 'chips',
-      style: `grid-template-rows:repeat(${rowsCount},minmax(26px,auto))`
-    }, pend.a.map((a, q) => {
-      const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
-      const sp = el('span', { className: cls, text: `${q + 1}- ${a || '–'}` });
-      sp.onclick = () => {
-        const opts = ['', ...Q.slice(0, O)];
-        pend.a[q] = opts[(opts.indexOf(pend.a[q]) + 1) % opts.length];
-        showRes();
-      };
-      return sp;
-    }));
+    const optCount = pend.O || O;
+    const sheetGrid = buildAnswerSheetGrid(pend.a, pend.n, optCount, k, (qIdx, nextLetter) => {
+      pend.a[qIdx] = nextLetter;
+      showRes();
+    }, _sheetFilter);
+
+    const split = el('div', { className: 'res-split' }, [
+      el('div', { className: 'res-left' }, [createAnnotatedBlock(pend)]),
+      el('div', { className: 'res-right' }, [
+        el('p', { className: 'm', text: 'Baloncuklara dokunarak hatalı okumayı düzeltebilirsiniz:' }),
+        sheetGrid
+      ])
+    ]);
 
     const btnNext = el('button', { type: 'button', className: 'p', text: 'Kaydet ve Yeni Kağıt Oku' });
-    btnNext.onclick = () => { saveRes(); rm.hidden = true; sc.stableCount = 0; sc.lastSig = ''; sc.cooldownUntil = Date.now() + 1200; sc.paused = false; msg('Kaydedildi · toplam ' + res.length); };
+    btnNext.onclick = () => {
+      saveRes();
+      rm.hidden = true;
+      if (cam) {
+        cam.current = null;
+        cam.paused = false;
+      }
+      msg('Kaydedildi · toplam ' + res.length);
+    };
 
     const btnList = el('button', { type: 'button', text: 'Kaydet ve Listeyi Gör' });
-    btnList.onclick = () => { saveRes(); closeCam(); const l = $('#rl').lastElementChild; if (l) l.scrollIntoView({ block: 'center' }); };
+    btnList.onclick = () => {
+      saveRes();
+      closeCam();
+      const l = $('#rl').lastElementChild;
+      if (l) l.scrollIntoView({ block: 'center' });
+    };
 
     const btnDrop = el('button', { type: 'button', className: 'dng', text: 'Vazgeç' });
-    btnDrop.onclick = () => { rm.hidden = true; sc.stableCount = 0; sc.lastSig = ''; sc.cooldownUntil = Date.now() + 1000; sc.paused = false; };
+    btnDrop.onclick = () => {
+      rm.hidden = true;
+      if (cam) {
+        cam.current = null;
+        cam.paused = false;
+      }
+    };
+
+    const topBar = el('div', { className: 'res-top-bar' }, [big, stats]);
 
     const box = el('div', { className: 'mb' }, [
       el('h2', { text: 'Kağıt Okundu' }),
       inp,
-      big,
-      stats,
+      topBar,
       g.t ? null : el('div', { className: 'warn', text: 'Cevap anahtarı boş; puanlama için önce Cevap Anahtarı sekmesini doldurun.' }),
-      createAnnotatedBlock(pend),
-      el('div', { className: 'row' }, [btnNext, btnList, btnDrop]),
-      el('p', { className: 'm', text: 'Şıklar (10 sütun · aşağı doğru · dokunarak düzeltin):' }),
-      chips
+      split,
+      el('div', { className: 'row' }, [btnNext, btnList, btnDrop])
     ]);
 
     rm.append(box);
@@ -919,6 +1171,7 @@
   $('#fi').onchange = async e => {
     const fl = [...e.target.files];
     e.target.value = '';
+    if (typeof fcb !== 'function') return;
     let ok = 0, bad = 0;
     msg('Okunuyor…');
     for (const f of fl) {
@@ -957,6 +1210,7 @@
     keys[n] = Array.from({ length: n }, (_, i) => Q.slice(0, O).includes(a[i]) ? a[i] : '');
     saveState();
     refresh();
+    msg('Cevap anahtarı güncellendi');
   };
 
   function kgrid() {
@@ -1039,35 +1293,32 @@
       btnDel.onclick = () => { res.splice(i, 1); renderRes(); };
 
       const card = el('div', { className: 'card' }, [
-        el('div', { className: 'card-top' }, [inp, btnTog, btnDel]),
-        el('div', { className: 'stats' }, [
-          el('div', { className: 'stat' }, [el('span', { text: 'Doğru' }), el('b', { text: String(x.d) })]),
-          el('div', { className: 'stat' }, [el('span', { text: 'Yanlış' }), el('b', { text: String(x.y) })]),
-          el('div', { className: 'stat' }, [el('span', { text: 'Boş' }), el('b', { text: String(x.b) })]),
-          el('div', { className: 'stat' }, [el('span', { text: 'Net' }), el('b', { text: x.net.toFixed(2) })]),
-          el('div', { className: 'stat hi' }, [el('span', { text: 'Puan' }), el('b', { text: x.p.toFixed(1) })])
+        el('div', { className: 'card-head' }, [
+          el('div', { className: 'card-top' }, [inp, btnTog, btnDel]),
+          el('div', { className: 'stats' }, [
+            el('div', { className: 'stat' }, [el('span', { text: 'Doğru' }), el('b', { text: String(x.d) })]),
+            el('div', { className: 'stat' }, [el('span', { text: 'Yanlış' }), el('b', { text: String(x.y) })]),
+            el('div', { className: 'stat' }, [el('span', { text: 'Boş' }), el('b', { text: String(x.b) })]),
+            el('div', { className: 'stat' }, [el('span', { text: 'Net' }), el('b', { text: x.net.toFixed(2) })]),
+            el('div', { className: 'stat hi' }, [el('span', { text: 'Puan' }), el('b', { text: x.p.toFixed(1) })])
+          ])
         ])
       ]);
 
       if (r.o) {
-        const rowsCount = Math.ceil(r.a.length / 10);
-        const chips = el('div', {
-          className: 'chips',
-          style: `grid-template-rows:repeat(${rowsCount},minmax(26px,auto))`
-        }, r.a.map((a, q) => {
-          const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
-          const sp = el('span', { className: cls, text: `${q + 1}- ${a || '–'}` });
-          sp.onclick = () => {
-            const opts = ['', ...Q.slice(0, O)];
-            r.a[q] = opts[(opts.indexOf(r.a[q]) + 1) % opts.length];
-            renderRes();
-          };
-          return sp;
-        }));
-        const midBar = el('div', { className: 'row' }, [
-          el('span', { className: 'm', text: 'Şıklar (10 sütun · aşağı doğru · dokunarak düzeltin):' })
+        const optCount = r.O || O;
+        const sheetGrid = buildAnswerSheetGrid(r.a, r.a.length, optCount, k, (qIdx, nextLetter) => {
+          r.a[qIdx] = nextLetter;
+          renderRes();
+        }, _sheetFilter);
+        const split = el('div', { className: 'res-split' }, [
+          el('div', { className: 'res-left' }, [createAnnotatedBlock(r)]),
+          el('div', { className: 'res-right' }, [
+            el('span', { className: 'm', text: 'Baloncuklara dokunarak hatalı okumayı düzeltebilirsiniz:' }),
+            sheetGrid
+          ])
         ]);
-        card.append(createAnnotatedBlock(r), midBar, chips);
+        card.append(split);
       }
       rl.append(card);
     });
@@ -1112,9 +1363,7 @@
   function renderForm() {
     const m = T === 'm';
     cur = m ? miniSheet() : sheet(n);
-    full = m ? sixUp(cur) : cur;
     $('#pv').src = cur.toDataURL();
-    $('#pp').src = full.toDataURL();
     $('#pv').style.maxWidth = m ? '560px' : '440px';
     $('#pdf').textContent = m ? 'A4 Sayfa PDF İndir (Sağ Alt Hücre)' : 'PDF İndir (A4)';
     const r = lay(n).r, wr = $('#wr');
@@ -1130,8 +1379,9 @@
   }
 
   $('#pdf').onclick = () => {
-    const j = Uint8Array.from(atob(full.toDataURL('image/jpeg', .92).split(',')[1]), c => c.charCodeAt(0));
-    dl(makePDF(j, full.width, full.height), 'optik-oku-' + (T === 'm' ? 'mini-a4' : n) + '.pdf');
+    const printable = getPrintableCanvas();
+    const j = Uint8Array.from(atob(printable.toDataURL('image/jpeg', .92).split(',')[1]), c => c.charCodeAt(0));
+    dl(makePDF(j, printable.width, printable.height), 'optik-oku-' + (T === 'm' ? 'mini-a4' : n) + '.pdf');
   };
   $('#png').onclick = () => cur.toBlob(b => dl(b, 'optik-oku-' + (T === 'm' ? 'mini' : n) + '.png'));
   $('#cp').onclick = () => cur.toBlob(async b => {
@@ -1143,12 +1393,14 @@
     }
   });
   $('#prt').onclick = () => {
+    const printable = getPrintableCanvas();
     if (window.AndroidBridge && typeof window.AndroidBridge.printImage === 'function') {
-      const base64 = full.toDataURL('image/png').split(',')[1] || '';
+      const base64 = printable.toDataURL('image/png').split(',')[1] || '';
       window.AndroidBridge.printImage(base64, 'Optik-Oku-' + (T === 'm' ? 'Mini' : n));
       return;
     }
-    print();
+    $('#pp').src = printable.toDataURL('image/png');
+    requestAnimationFrame(() => print());
   };
 
   /* ---- Form Bilgi Alanlarını Temizle ---- */
@@ -1162,7 +1414,16 @@
     });
     try { localStorage.removeItem('omri'); } catch (_) {}
     saveState();
-    renderForm();
+    document.querySelectorAll('.flt-btn').forEach(btn => {
+    btn.onclick = () => {
+      _sheetFilter = btn.dataset.flt || 'all';
+      document.querySelectorAll('.flt-btn').forEach(b => b.classList.toggle('on', b === btn));
+      renderRes();
+      if (!$('#rm').hidden && pend) showRes();
+    };
+  });
+
+  renderForm();
     msg('Form bilgileri temizlendi');
   };
 
@@ -1218,15 +1479,28 @@
 
   $('#N').onchange = e => {
     const val = +e.target.value;
-    if (ALLOWED_Q_COUNTS.includes(val)) { n = val; renderForm(); refresh(); }
+    if (ALLOWED_Q_COUNTS.includes(val) && val !== n) {
+      n = val;
+      if (res.length) {
+        res = [];
+        msg('Soru sayısı değiştiği için önceki sonuç listesi temizlendi');
+      }
+      renderForm();
+      refresh();
+    }
   };
   $('#O').onchange = e => {
     const val = +e.target.value;
-    if (ALLOWED_OPTIONS.includes(val)) {
+    if (ALLOWED_OPTIONS.includes(val) && val !== O) {
       O = val;
+      if (res.length) {
+        res = [];
+        msg('Şık sayısı değiştiği için önceki sonuç listesi temizlendi');
+      } else if (T === 'm') {
+        msg(`Mini (20) · ${O} şıklı form hazır`);
+      }
       renderForm();
       refresh();
-      if (T === 'm') msg(`Mini (20) · ${O} şıklı form hazır`);
     }
   };
   $('#P').onchange = e => {
@@ -1239,6 +1513,10 @@
     T = val;
     const m = T === 'm';
     if (m) { n = 20; $('#N').value = 20; }
+    if (res.length) {
+      res = [];
+      msg('Form türü değiştiği için önceki sonuç listesi temizlendi');
+    }
     $('#N').disabled = $('#P').disabled = m;
     $('#hdr-panel').hidden = m;
     renderForm();

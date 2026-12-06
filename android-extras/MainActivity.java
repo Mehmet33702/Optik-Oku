@@ -30,25 +30,28 @@ import com.getcapacitor.BridgeActivity;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
     private static final int CAMERA_REQ_CODE = 1001;
     private static final int FILE_CHOOSER_REQ_CODE = 1002;
+    private static final int STORAGE_REQ_CODE = 1003;
     private static final int MAX_BASE64_LEN = 25 * 1024 * 1024;
     private static final Set<String> ALLOWED_MIMES = new HashSet<>(Arrays.asList(
             "application/pdf",
             "image/png",
             "image/jpeg",
             "text/csv",
-            "text/csv;charset=utf-8",
             "application/json"
     ));
+
     private PermissionRequest pendingWebPermission;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -69,6 +72,7 @@ public class MainActivity extends BridgeActivity {
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) {
                     filePathCallback.onReceiveValue(null);
+                    filePathCallback = null;
                 }
                 filePathCallback = callback;
 
@@ -78,7 +82,7 @@ public class MainActivity extends BridgeActivity {
                 boolean wantsJson = false;
                 if (acceptTypes != null) {
                     for (String t : acceptTypes) {
-                        if (t != null && t.contains("json")) {
+                        if (t != null && t.toLowerCase(Locale.ROOT).contains("json")) {
                             wantsJson = true;
                             break;
                         }
@@ -98,7 +102,10 @@ public class MainActivity extends BridgeActivity {
                     startActivityForResult(Intent.createChooser(intent, "Dosya Seçin"), FILE_CHOOSER_REQ_CODE);
                     return true;
                 } catch (Exception e) {
-                    filePathCallback = null;
+                    if (filePathCallback != null) {
+                        filePathCallback.onReceiveValue(null);
+                        filePathCallback = null;
+                    }
                     return false;
                 }
             }
@@ -106,7 +113,12 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
+                    if (request == null) return;
                     String[] resources = request.getResources();
+                    if (resources == null || resources.length == 0) {
+                        request.deny();
+                        return;
+                    }
                     boolean wantsVideo = false;
                     for (String res : resources) {
                         if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
@@ -124,6 +136,9 @@ public class MainActivity extends BridgeActivity {
                             == PackageManager.PERMISSION_GRANTED) {
                         request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
                     } else {
+                        if (pendingWebPermission != null) {
+                            pendingWebPermission.deny();
+                        }
                         pendingWebPermission = request;
                         ActivityCompat.requestPermissions(
                                 MainActivity.this,
@@ -147,11 +162,18 @@ public class MainActivity extends BridgeActivity {
                         List<Uri> uris = new ArrayList<>();
                         for (int i = 0; i < clipData.getItemCount(); i++) {
                             Uri u = clipData.getItemAt(i).getUri();
-                            if (u != null) uris.add(u);
+                            if (u != null && "content".equalsIgnoreCase(u.getScheme())) {
+                                uris.add(u);
+                            }
                         }
-                        results = uris.toArray(new Uri[0]);
+                        if (!uris.isEmpty()) {
+                            results = uris.toArray(new Uri[0]);
+                        }
                     } else if (data.getData() != null) {
-                        results = new Uri[]{data.getData()};
+                        Uri u = data.getData();
+                        if ("content".equalsIgnoreCase(u.getScheme())) {
+                            results = new Uri[]{u};
+                        }
                     }
                 }
                 filePathCallback.onReceiveValue(results);
@@ -175,6 +197,29 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    public void onDestroy() {
+        if (pendingWebPermission != null) {
+            pendingWebPermission.deny();
+            pendingWebPermission = null;
+        }
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
+        super.onDestroy();
+    }
+
+    private static String normalizeMime(String rawMime) {
+        if (rawMime == null) return "";
+        String base = rawMime.toLowerCase(Locale.ROOT).trim();
+        int semi = base.indexOf(';');
+        if (semi >= 0) {
+            base = base.substring(0, semi).trim();
+        }
+        return base;
+    }
+
     public class NativeDownloader {
         @JavascriptInterface
         public void printImage(String base64Data, String jobName) {
@@ -196,7 +241,11 @@ public class MainActivity extends BridgeActivity {
                 runOnUiThread(() -> {
                     PrintHelper printer = new PrintHelper(MainActivity.this);
                     printer.setScaleMode(PrintHelper.SCALE_MODE_FIT);
-                    printer.printBitmap(finalJob, bmp);
+                    printer.printBitmap(finalJob, bmp, () -> {
+                        if (!bmp.isRecycled()) {
+                            bmp.recycle();
+                        }
+                    });
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(
@@ -213,13 +262,13 @@ public class MainActivity extends BridgeActivity {
                 if (base64Data == null || base64Data.isEmpty() || base64Data.length() > MAX_BASE64_LEN) {
                     throw new IllegalArgumentException("Geçersiz veya çok büyük dosya verisi");
                 }
-                String safeMime = (mimeType != null) ? mimeType.toLowerCase().trim() : "";
+                String safeMime = normalizeMime(mimeType);
                 if (!ALLOWED_MIMES.contains(safeMime)) {
                     throw new IllegalArgumentException("İzin verilmeyen dosya türü");
                 }
                 String cleanName = (fileName != null ? fileName : "dosya")
                         .replaceAll("[^a-zA-Z0-9._-]", "_")
-                        .replaceAll("^\\.+", "");
+                        .replaceAll("^\.+", "");
                 if (cleanName.isEmpty() || cleanName.length() > 100) {
                     cleanName = "optik-oku-cikti";
                 }
@@ -232,17 +281,35 @@ public class MainActivity extends BridgeActivity {
                     values.put(MediaStore.Downloads.DISPLAY_NAME, finalName);
                     values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
                     values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
                     Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri != null) {
-                        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                            if (out != null) out.write(bytes);
-                        }
+                    if (uri == null) {
+                        throw new IOException("MediaStore kaydı oluşturulamadı");
                     }
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IOException("Çıktı akışı açılamadı");
+                        out.write(bytes);
+                    }
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    getContentResolver().update(uri, done, null, null);
                 } else {
+                    if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(
+                                MainActivity.this,
+                                new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                                STORAGE_REQ_CODE
+                        );
+                        throw new SecurityException("Depolama izni gerekli");
+                    }
                     File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                    if (!dir.exists()) dir.mkdirs();
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        throw new IOException("İndirilenler klasörü oluşturulamadı");
+                    }
                     File file = new File(dir, finalName);
-                    if (!file.getCanonicalPath().startsWith(dir.getCanonicalPath())) {
+                    if (!file.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
                         throw new SecurityException("Geçersiz dosya yolu");
                     }
                     try (FileOutputStream fos = new FileOutputStream(file)) {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <meta name="referrer" content="no-referrer">
-  <title>Optik Oku · v1.5.0</title>
+  <title>Optik Oku · v1.9.0</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +16,7 @@
     <div class="brand">
       <img src="icon.svg" class="logo" alt="" width="32" height="32">
       <h1>Optik Oku</h1>
-      <button type="button" class="ver" id="vbtn" title="Sürüm notları ve veri yönetimi">v1.5.0</button>
+      <button type="button" class="ver" id="vbtn" title="Sürüm notları ve veri yönetimi">v1.9.0</button>
       <button type="button" class="thm-btn" id="thm" title="Açık / Koyu tema değiştir">🌓 Sistem</button>
     </div>
     <div class="ctrls">
@@ -56,7 +56,7 @@
           <h2>Üst Başlık ve Sınav Bilgileri</h2>
           <p class="m">Kurum, sınav adı, tarih, saat ve yer bilgilerini düzenleyin.</p>
         </div>
-        <button type="button" class="acc-btn" aria-label="Bölümü aç veya kapat" tabindex="-1">▼</button>
+        <span class="acc-btn" aria-hidden="true">▼</span>
       </div>
       <div class="acc-body" id="hdr-body" hidden>
         <label class="chk m"><input type="checkbox" id="hd"> Üst başlık ve aday bilgi bölümünü tamamen boş bırak</label>
@@ -83,7 +83,7 @@
           <h2>Optik Form Önizlemesi</h2>
           <p class="m">Oluşturulan A4 / Mini optik kağıt taslağını görüntüleyin.</p>
         </div>
-        <button type="button" class="acc-btn" aria-label="Önizlemeyi aç veya kapat" tabindex="-1">▼</button>
+        <span class="acc-btn" aria-hidden="true">▼</span>
       </div>
       <div class="acc-body" id="pv-body" hidden>
         <div class="pv-wrap"><img id="pv" alt="Optik form önizleme"></div>
@@ -112,7 +112,7 @@
           <h2>Cevap Anahtarı Soruları</h2>
           <p class="m">Soru numaralarına göre doğru seçenekleri elle işaretleyin veya kontrol edin.</p>
         </div>
-        <button type="button" class="acc-btn" aria-label="Cevap anahtarı sorularını aç veya kapat" tabindex="-1">▼</button>
+        <span class="acc-btn" aria-hidden="true">▼</span>
       </div>
       <div class="acc-body" id="kg-body" hidden>
         <div id="kg"></div>
@@ -136,7 +136,14 @@
           <option value="3">3 yanlış 1 doğruyu götürür</option>
         </select>
       </div>
-      <p class="m" id="sm">Henüz okunan kağıt yok.</p>
+      <div class="res-toolbar">
+        <p class="m" id="sm">Henüz okunan kağıt yok.</p>
+        <div class="res-flt" role="group" aria-label="Soru görünüm filtresi">
+          <button type="button" class="flt-btn on" data-flt="all">Tümü</button>
+          <button type="button" class="flt-btn" data-flt="err">Hatalı / Çift</button>
+          <button type="button" class="flt-btn" data-flt="empty">Boşlar</button>
+        </div>
+      </div>
     </div>
     <div id="rl"></div>
   </section>
@@ -147,15 +154,12 @@
 <div class="modal" id="vm" hidden role="dialog" aria-modal="true">
   <div class="mb">
     <div class="modal-head">
-      <h2>Optik Oku · Sürüm v1.5.0</h2>
+      <h2>Optik Oku · Sürüm v1.9.0</h2>
       <span class="badge">Şema v2</span>
     </div>
     <p class="m">Tüm optik işaretleme ve puanlama işlemleri cihazınızda çevrimdışı gerçekleşir; hiçbir görüntü veya öğrenci verisi sunucuya gönderilmez.</p>
     <ul class="vlist">
-      <li><b>v1.5.0:</b> “Üst Başlık ve Sınav Bilgileri”, “Optik Form Önizlemesi” ve “Cevap Anahtarı Soruları” bölümleri varsayılan olarak kapalı (katlanabilir) hale getirildi; ok düğmesiyle açılıp kapatılabilir. Android WebView dosya erişimi ve dosya kayıt güvenlik kontrolleri sıkılaştırıldı.</li>
-      <li><b>v2.4.2:</b> Form bilgi paneline başlık ve açıklama eklendi, “Formu Temizle” butonu alanların altına taşındı ve kök dizin yapısı düzenlendi.</li>
-      <li><b>v2.4.0:</b> Kod yapısı modüler hale getirildi ve CSP politikasından <code>unsafe-inline</code> kaldırılarak güvenlik güçlendirildi.</li>
-      <li><b>v2.3.0:</b> PDF sıkıştırma bombası koruması, JSON yedeklerinde Prototype Pollution koruması ve kamera kare kilidi eklendi.</li>
+      <li><b>v1.9.0:</b> Kamera okuma modeli sadeleştirildi (tek geçişli hızlı algılama + canlı köşe/şık rehberi + tek tuşla yakalama). Katlanabilir paneller, tembel yazdırma oluşturma, PDF sıkıştırma bombası koruması ve CSV formül enjeksiyon koruması eklendi.</li>
     </ul>
     <div class="row">
       <button type="button" id="exp">Ayar ve Anahtarları Yedekle (JSON)</button>
