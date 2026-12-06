@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; base-uri 'none'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
+  <title>Optik Oku · v2.4.2</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="head-in">
+    <div class="brand">
+      <img src="icon.svg" class="logo" alt="" width="32" height="32">
+      <h1>Optik Oku</h1>
+      <button type="button" class="ver" id="vbtn" title="Sürüm notları ve veri yönetimi">v2.4.2</button>
+      <button type="button" class="thm-btn" id="thm" title="Açık / Koyu tema değiştir">🌓 Sistem</button>
+    </div>
+    <div class="ctrls">
+      <label class="ctl"><span>Tür</span><select id="T"><option value="f">Tam sayfa</option><option value="m">Mini (20)</option></select></label>
+      <label class="ctl"><span>Soru</span><select id="N"><option>20</option><option>50</option><option selected>100</option></select></label>
+      <label class="ctl"><span>Şık</span><select id="O"><option>4</option><option selected>5</option></select></label>
+      <label class="ctl"><span>Alan</span><select id="P"><option value="40">%40</option><option value="45">%45</option><option value="50">%50</option><option value="55">%55</option><option value="60" selected>%60</option><option value="65">%65</option><option value="70">%70</option></select></label>
+    </div>
+  </div>
+</header>
+
+<nav aria-label="Ana menü">
+  <div class="nav-in">
+    <button type="button" data-t="f" class="on">Form Hazırla</button>
+    <button type="button" data-t="k">Cevap Anahtarı</button>
+    <button type="button" data-t="r">Oku ve Puanla</button>
+  </div>
+</nav>
+
+<main class="app">
+  <!-- FORM SEKME -->
+  <section id="f">
+    <div class="panel">
+      <div class="row act-grid">
+        <button type="button" class="p full" id="pdf">PDF İndir (A4)</button>
+        <button type="button" id="png">PNG İndir</button>
+        <button type="button" id="cp">Panoya Kopyala</button>
+        <button type="button" class="full" id="prt">Yazdır</button>
+      </div>
+      <p class="m">Cevap alanı sayfanın altından seçtiğiniz oranda (%40–%70) başlar. Yazdırırken ölçeği <b>%100 / Gerçek boyut</b> seçin; köşelerdeki siyah kareler kesilmemelidir.</p>
+    </div>
+
+    <div class="panel" id="hdr-panel">
+      <div class="hdr-head">
+        <h2>Üst Başlık ve Sınav Bilgileri</h2>
+        <p class="m">Formun üst kısmında basılacak kurum, sınav ve oturum bilgilerini girin veya tek tuşla temizleyin.</p>
+      </div>
+      <label class="chk m"><input type="checkbox" id="hd"> Üst başlık ve aday bilgi bölümünü tamamen boş bırak</label>
+      <div id="info">
+        <input data-k="k1" maxlength="80" placeholder="Üst başlık (örn. T.C. ... Valiliği)">
+        <input data-k="k2" maxlength="80" placeholder="Alt başlık (örn. ... Müdürlüğü)">
+        <input data-k="ex" maxlength="80" placeholder="Sınav adı">
+        <input data-k="dt" maxlength="40" placeholder="Tarih">
+        <input data-k="tm" maxlength="40" placeholder="Saat">
+        <input data-k="yr" maxlength="60" placeholder="Sınav yeri">
+      </div>
+      <div class="hdr-foot">
+        <button type="button" class="dng sm-btn" id="fclr">Formu Temizle</button>
+      </div>
+    </div>
+
+    <div class="warn" id="wr" hidden></div>
+    <div class="pv-wrap"><img id="pv" alt="Optik form önizleme"></div>
+  </section>
+
+  <!-- CEVAP ANAHTARI SEKME -->
+  <section id="k" hidden>
+    <div class="panel">
+      <div class="k-head">
+        <p class="m">Doğru şıkları işaretleyin veya anahtar formu okutun.</p>
+        <span class="badge" id="kc">0 / 100 işaretli</span>
+      </div>
+      <div class="row act-grid">
+        <button type="button" class="p full" id="kcam">Kamerayla Anahtar Oku</button>
+        <button type="button" id="kfile">PDF / Görsel Seç</button>
+        <button type="button" class="dng" id="kclr">Anahtarı Temizle</button>
+      </div>
+    </div>
+    <div id="kg"></div>
+  </section>
+
+  <!-- OKUMA & PUANLAMA SEKME -->
+  <section id="r" hidden>
+    <div class="panel">
+      <div class="row act-grid">
+        <button type="button" class="p full" id="rcam">Kamerayla Kağıt Oku</button>
+        <button type="button" id="rfile">PDF / Görsel Seç</button>
+        <button type="button" id="csv">CSV Dışa Aktar</button>
+        <button type="button" class="dng full" id="rclr">Listeyi Temizle</button>
+      </div>
+      <div class="row">
+        <select id="pen" aria-label="Puanlama kuralı" class="full-w">
+          <option value="0">Yanlış doğruyu götürmez</option>
+          <option value="4">4 yanlış 1 doğruyu götürür</option>
+          <option value="3">3 yanlış 1 doğruyu götürür</option>
+        </select>
+      </div>
+      <p class="m" id="sm">Henüz okunan kağıt yok.</p>
+    </div>
+    <div id="rl"></div>
+  </section>
+</main>
+
+<!-- MODALLAR & KAMERA -->
+<div class="modal" id="rm" hidden role="dialog" aria-modal="true"></div>
+<div class="modal" id="vm" hidden role="dialog" aria-modal="true">
+  <div class="mb">
+    <div class="modal-head">
+      <h2>Optik Oku · Sürüm v2.4.2</h2>
+      <span class="badge">Şema v2</span>
+    </div>
+    <p class="m">Tüm optik işaretleme ve puanlama işlemleri cihazınızda çevrimdışı gerçekleşir; hiçbir görüntü veya öğrenci verisi sunucuya gönderilmez.</p>
+    <ul class="vlist">
+      <li><b>v2.4.2:</b> Form bilgi paneline başlık ve açıklama eklendi, “Formu Temizle” butonu alanların altına taşındı, hafızadaki eski kayıtları temizleme düzeltmesi yapıldı ve Android APK/SVG ikon yapısı kök dizine taşındı.</li>
+      <li><b>v2.4.1:</b> Form bilgi alanlarını tek dokunuşla sıfırlayan “Formu Temizle” düğmesi ve başlık satır ayrımı düzeltmesi eklendi.</li>
+      <li><b>v2.4.0:</b> Kod yapısı modüler hale getirildi (HTML, CSS, JS ayrıldı) ve CSP politikasından <code>unsafe-inline</code> kaldırılarak güvenlik güçlendirildi.</li>
+      <li><b>v2.3.1:</b> Koyu temada açılır seçim kutularındaki (select/option) okunurluk ve kontrast sorunu giderildi.</li>
+      <li><b>v2.3.0:</b> PDF sıkıştırma bombası ve sonsuz döngü koruması, JSON yedeklerinde Prototype Pollution koruması ve kamera kare kilidi eklendi.</li>
+    </ul>
+    <div class="row">
+      <button type="button" id="exp">Ayar ve Anahtarları Yedekle (JSON)</button>
+      <button type="button" id="imp">Yedek Yükle (JSON)</button>
+      <button type="button" class="dng" id="rst">Tüm Yerel Verileri Sıfırla</button>
+      <button type="button" class="p" id="vcls">Kapat</button>
+    </div>
+  </div>
+</div>
+
+<div id="cam" hidden>
+  <div id="ct-top">
+    <span id="ct">Kamera hazırlanıyor…</span>
+    <button type="button" id="cls">Kapat</button>
+  </div>
+  <canvas id="cv"></canvas>
+  <div id="cb">
+    <button type="button" class="p" id="cap" disabled>Formu Yakala</button>
+  </div>
+</div>
+
+<video id="v" playsinline muted class="sr-vid"></video>
+<input type="file" id="fi" accept="image/*,application/pdf" multiple hidden>
+<input type="file" id="ji" accept="application/json" hidden>
+<img id="pp" alt="">
+<div id="msg" hidden role="status" aria-live="polite"></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
