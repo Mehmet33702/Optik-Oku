@@ -113,7 +113,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 String cleanName = (fileName != null ? fileName : "dosya")
                         .replaceAll("[^a-zA-Z0-9._-]", "_")
-                        .replaceAll("^\.+", "");
+                        .replaceAll("^\\.+", "");
                 if (cleanName.isEmpty() || cleanName.length() > 100) {
                     cleanName = "optik-oku-cikti";
                 }
