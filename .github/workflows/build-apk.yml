@@ -26,6 +26,12 @@ jobs:
 
       - name: Android SDK Kur
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '11.0'
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
 
       - name: SVG Dönüştürücü Kur (librsvg)
         run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
