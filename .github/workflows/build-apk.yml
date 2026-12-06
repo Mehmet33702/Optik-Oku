@@ -111,6 +111,12 @@ jobs:
           mkdir -p "$PKG_DIR"
           cp android-extras/MainActivity.java "$PKG_DIR/MainActivity.java"
 
+      - name: Print kutuphanesini kontrol et
+        run: |
+          if ! grep -q "androidx.print:print" android/app/build.gradle; then
+            sed -i '/dependencies {/a\    implementation "androidx.print:print:1.1.0"' android/app/build.gradle
+          fi
+
       - name: APK derle ve adlandir
         working-directory: android
         run: |
