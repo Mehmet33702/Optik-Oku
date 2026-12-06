@@ -1,0 +1,83 @@
+name: Android APK Derle
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu İndir
+        uses: actions/checkout@v4
+
+      - name: Node.js Kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Java 17 Kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Android SDK Kur
+        uses: android-actions/setup-android@v3
+
+      - name: SVG Dönüştürücü Kur (librsvg)
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+
+      - name: Web Dosyalarını Hazırla ve Android Projesini Oluştur
+        run: |
+          npm install
+          npm run build:web
+          npx cap add android
+          npx cap sync android
+
+      - name: Uygulama İkonlarını SVG'den Üret ve Yerleştir
+        run: |
+          RES="android/app/src/main/res"
+          mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26"
+          cp android-extras/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
+          cp android-extras/ic_launcher_background.xml "$RES/drawable/ic_launcher_background.xml"
+
+          cat << 'EOF' > "$RES/mipmap-anydpi-v26/ic_launcher.xml"
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+          declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
+          for DENSITY in "${!SIZES[@]}"; do
+            SIZE=${SIZES[$DENSITY]}
+            mkdir -p "$RES/mipmap-$DENSITY"
+            rsvg-convert -w "$SIZE" -h "$SIZE" icon.svg -o "$RES/mipmap-$DENSITY/ic_launcher.png"
+            cp "$RES/mipmap-$DENSITY/ic_launcher.png" "$RES/mipmap-$DENSITY/ic_launcher_round.png"
+          done
+
+      - name: Kamera İzinlerini ve WebView Ayarlarını Uygula
+        run: |
+          cp android-extras/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          PKG_DIR="android/app/src/main/java/tr/gov/optikoku/app"
+          mkdir -p "$PKG_DIR"
+          cp android-extras/MainActivity.java "$PKG_DIR/MainActivity.java"
+
+      - name: Gradle ile Debug APK Derle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: APK Dosyasını Yükle (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Optik-Oku-v1.5.0-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
