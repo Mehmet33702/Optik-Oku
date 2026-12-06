@@ -1,8 +1,13 @@
 package tr.gov.optikoku.app;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,6 +16,7 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -18,18 +24,22 @@ import android.widget.Toast;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.print.PrintHelper;
 
 import com.getcapacitor.BridgeActivity;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public class MainActivity extends BridgeActivity {
     private static final int CAMERA_REQ_CODE = 1001;
+    private static final int FILE_CHOOSER_REQ_CODE = 1002;
     private static final int MAX_BASE64_LEN = 25 * 1024 * 1024;
     private static final Set<String> ALLOWED_MIMES = new HashSet<>(Arrays.asList(
             "application/pdf",
@@ -40,6 +50,7 @@ public class MainActivity extends BridgeActivity {
             "application/json"
     ));
     private PermissionRequest pendingWebPermission;
+    private ValueCallback<Uri[]> filePathCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,12 +59,50 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge().getWebView();
         WebSettings settings = webView.getSettings();
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        settings.setAllowContentAccess(true);
         settings.setGeolocationEnabled(false);
 
         webView.addJavascriptInterface(new NativeDownloader(), "AndroidBridge");
 
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                String[] acceptTypes = (params != null) ? params.getAcceptTypes() : null;
+                boolean wantsJson = false;
+                if (acceptTypes != null) {
+                    for (String t : acceptTypes) {
+                        if (t != null && t.contains("json")) {
+                            wantsJson = true;
+                            break;
+                        }
+                    }
+                }
+                if (wantsJson) {
+                    intent.setType("application/json");
+                } else {
+                    intent.setType("*/*");
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+                    if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+                }
+
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "Dosya Seçin"), FILE_CHOOSER_REQ_CODE);
+                    return true;
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    return false;
+                }
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -88,6 +137,32 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQ_CODE) {
+            if (filePathCallback != null) {
+                Uri[] results = null;
+                if (resultCode == Activity.RESULT_OK && data != null) {
+                    ClipData clipData = data.getClipData();
+                    if (clipData != null && clipData.getItemCount() > 0) {
+                        List<Uri> uris = new ArrayList<>();
+                        for (int i = 0; i < clipData.getItemCount(); i++) {
+                            Uri u = clipData.getItemAt(i).getUri();
+                            if (u != null) uris.add(u);
+                        }
+                        results = uris.toArray(new Uri[0]);
+                    } else if (data.getData() != null) {
+                        results = new Uri[]{data.getData()};
+                    }
+                }
+                filePathCallback.onReceiveValue(results);
+                filePathCallback = null;
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == CAMERA_REQ_CODE && pendingWebPermission != null) {
@@ -101,6 +176,37 @@ public class MainActivity extends BridgeActivity {
     }
 
     public class NativeDownloader {
+        @JavascriptInterface
+        public void printImage(String base64Data, String jobName) {
+            try {
+                if (base64Data == null || base64Data.isEmpty() || base64Data.length() > MAX_BASE64_LEN) {
+                    throw new IllegalArgumentException("Geçersiz yazdırma verisi");
+                }
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (bmp == null) {
+                    throw new IllegalArgumentException("Görüntü çözümlenemedi");
+                }
+                String cleanJob = (jobName != null ? jobName : "Optik-Oku-Form")
+                        .replaceAll("[^a-zA-Z0-9._-]", "_");
+                if (cleanJob.isEmpty() || cleanJob.length() > 80) {
+                    cleanJob = "Optik-Oku-Form";
+                }
+                final String finalJob = cleanJob;
+                runOnUiThread(() -> {
+                    PrintHelper printer = new PrintHelper(MainActivity.this);
+                    printer.setScaleMode(PrintHelper.SCALE_MODE_FIT);
+                    printer.printBitmap(finalJob, bmp);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(
+                        MainActivity.this,
+                        "Yazdırma başlatılamadı",
+                        Toast.LENGTH_LONG
+                ).show());
+            }
+        }
+
         @JavascriptInterface
         public void saveBase64File(String base64Data, String fileName, String mimeType) {
             try {

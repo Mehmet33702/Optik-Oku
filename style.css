@@ -913,3 +913,50 @@ section {
     margin: 0;
   }
 }
+
+.sheet-annotate {
+  background: var(--bg);
+  border: 1px solid var(--l);
+  border-radius: 12px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-annotate canvas {
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--l);
+  background: #fff;
+  display: block;
+}
+
+.sheet-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--m);
+}
+
+.sheet-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.leg-ok { background: #16a34a; }
+.leg-no { background: #dc2626; }
+.leg-key { border: 2px solid #2563eb; background: transparent; }

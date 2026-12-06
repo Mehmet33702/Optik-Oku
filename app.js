@@ -494,7 +494,135 @@
         ans.push(m.length > 1 ? '*' : Q[m[0]]);
       }
     }
-    return { ok: true, a: ans, W, H, pr, L, P };
+    const snap = document.createElement('canvas');
+    snap.width = W;
+    snap.height = H;
+    snap.getContext('2d').drawImage(wk, 0, 0);
+    return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
+  }
+
+
+  /* ---- Kağıt Üzerinde Doğru / Yanlış Görsel İşaretleme ---- */
+  function buildAnnotatedSheet(item) {
+    const k = keys[item.n] || [];
+    const formType = item.T || T;
+    const optCount = item.O || O;
+    const areaPct = item.P_area || P;
+
+    // Eğer okuma sırasında yakalanan gerçek kağıt görüntüsü (snap + pr) varsa doğrudan onun üstüne çiz
+    if (item.snap && item.pr && item.L) {
+      const c = document.createElement('canvas');
+      c.width = item.snap.width;
+      c.height = item.snap.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(item.snap, 0, 0);
+
+      const [p0x, p0y] = item.pr(0, 0);
+      const [p1x, p1y] = item.pr(10, 0);
+      const mmScale = Math.hypot(p1x - p0x, p1y - p0y) / 10;
+      const rad = Math.max(5, item.L.r * mmScale * 1.35);
+
+      // Köşe işaretlerini vurgula
+      if (item.P) {
+        ctx.lineWidth = Math.max(2, mmScale * 0.5);
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.75)';
+        item.P.forEach(pt => ctx.strokeRect(pt.x - 6, pt.y - 6, 12, 12));
+      }
+
+      for (let i = 0; i < item.n; i++) {
+        const userAns = item.a[i] || '';
+        const keyAns = k[i] || '';
+        const userIdx = Q.indexOf(userAns);
+        const keyIdx = Q.indexOf(keyAns);
+
+        if (userAns === '*') {
+          // Çoklu işaretleme: tüm şıkların etrafına kırmızı uyarı çizgisi
+          for (let j = 0; j < optCount; j++) {
+            const [ux, uy] = item.pr(...item.L.p(i, j));
+            ctx.lineWidth = Math.max(2, mmScale * 0.55);
+            ctx.strokeStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (userIdx >= 0 && userIdx < optCount) {
+          const [ux, uy] = item.pr(...item.L.p(i, userIdx));
+          const hasKey = keyIdx >= 0 && keyIdx < optCount;
+          const isCorrect = hasKey && userAns === keyAns;
+
+          ctx.lineWidth = Math.max(2.4, mmScale * 0.65);
+          if (!hasKey) {
+            // Anahtar yoksa okunan işareti mavi halka ile göster
+            ctx.fillStyle = 'rgba(37, 99, 235, 0.25)';
+            ctx.strokeStyle = '#2563eb';
+            ctx.beginPath();
+            ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (isCorrect) {
+            // DOĞRU: Yeşil dolgulu vurgu + onay işareti
+            ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
+            ctx.strokeStyle = '#15803d';
+            ctx.beginPath();
+            ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(ux - rad * 0.45, uy + rad * 0.05);
+            ctx.lineTo(ux - rad * 0.1, uy + rad * 0.42);
+            ctx.lineTo(ux + rad * 0.5, uy - rad * 0.38);
+            ctx.stroke();
+          } else {
+            // YANLIŞ: Kırmızı vurgu + çarpı işareti
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.32)';
+            ctx.strokeStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(ux - rad * 0.4, uy - rad * 0.4);
+            ctx.lineTo(ux + rad * 0.4, uy + rad * 0.4);
+            ctx.moveTo(ux + rad * 0.4, uy - rad * 0.4);
+            ctx.lineTo(ux - rad * 0.4, uy + rad * 0.4);
+            ctx.stroke();
+          }
+        }
+
+        // Yanlış veya boş soruda doğru cevabı mavi halka ile göster
+        if (keyIdx >= 0 && keyIdx < optCount && userAns !== keyAns) {
+          const [kx, ky] = item.pr(...item.L.p(i, keyIdx));
+          ctx.save();
+          ctx.lineWidth = Math.max(2.2, mmScale * 0.6);
+          ctx.strokeStyle = '#2563eb';
+          ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
+          ctx.beginPath();
+          ctx.arc(kx, ky, rad * 1.05, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      return c;
+    }
+
+    // Yedek çizim: şablon kağıt üzerinde işaretleme
+    const base = formType === 'm' ? miniSheet(6) : sheet(item.n, 6);
+    return base;
+  }
+
+  function createAnnotatedBlock(item) {
+    const wrap = el('div', { className: 'sheet-annotate' });
+    const canvas = buildAnnotatedSheet(item);
+    const legend = el('div', { className: 'sheet-legend' }, [
+      el('span', {}, [el('i', { className: 'leg-dot leg-ok' }), 'Doğru işaret']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-no' }), 'Yanlış işaret']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-key' }), 'Olması gereken doğru şık'])
+    ]);
+    wrap.append(canvas, legend);
+    return wrap;
   }
 
   /* ---- Kamera ---- */
@@ -543,9 +671,11 @@
         if (r.ok) {
           ov(r);
           sc.last = r.a;
+          sc.lastMeta = r;
           $('#ct').textContent = 'Form algılandı · ' + r.a.filter(Boolean).length + ' işaret' + (sc.multi ? ' · ' + res.length + ' kayıtlı' : '');
         } else {
           sc.last = null;
+          sc.lastMeta = null;
           $('#ct').textContent = r.m;
         }
         $('#cap').disabled = !r.ok;
@@ -573,12 +703,24 @@
 
   $('#cap').onclick = () => {
     if (!sc.last) return;
+    const meta = sc.lastMeta || {};
     if (sc.multi) {
       sc.paused = true;
-      pend = { n, a: sc.last.slice(), name: 'Öğrenci ' + (res.length + 1) };
+      pend = {
+        n,
+        a: sc.last.slice(),
+        name: 'Öğrenci ' + (res.length + 1),
+        snap: meta.snap,
+        pr: meta.pr,
+        L: meta.L,
+        P: meta.P,
+        T,
+        O,
+        P_area: P
+      };
       showRes();
     } else {
-      sc.cb(sc.last, '');
+      sc.cb(sc.last, '', meta);
       closeCam();
     }
   };
@@ -628,6 +770,7 @@
       big,
       stats,
       g.t ? null : el('div', { className: 'warn', text: 'Cevap anahtarı boş; puanlama için önce Cevap Anahtarı sekmesini doldurun.' }),
+      createAnnotatedBlock(pend),
       el('p', { className: 'm', text: 'Hatalı okunan soruya dokunarak şıkkı düzeltebilirsiniz:' }),
       chips,
       el('div', { className: 'row' }, [btnNext, btnList, btnDrop])
@@ -637,7 +780,19 @@
   }
 
   const saveRes = () => {
-    res.push({ n: pend.n, a: pend.a, name: cleanText(pend.name, 60).trim() || 'Öğrenci ' + (res.length + 1), o: true });
+    res.push({
+      n: pend.n,
+      a: pend.a,
+      name: cleanText(pend.name, 60).trim() || 'Öğrenci ' + (res.length + 1),
+      o: true,
+      snap: pend.snap,
+      pr: pend.pr,
+      L: pend.L,
+      P: pend.P,
+      T: pend.T || T,
+      O: pend.O || O,
+      P_area: pend.P_area || P
+    });
     renderRes();
   };
 
@@ -668,7 +823,7 @@
         if (r.ok) {
           ok++;
           const baseName = cleanText(f.name.replace(/\.\w+$/, ''), 45);
-          fcb(r.a, baseName + (im.length > 1 ? ' s.' + (q + 1) : ''));
+          fcb(r.a, baseName + (im.length > 1 ? ' s.' + (q + 1) : ''), r);
         } else {
           bad++;
         }
@@ -778,6 +933,7 @@
       ]);
 
       if (r.o) {
+        card.append(createAnnotatedBlock(r));
         const chips = el('div', { className: 'chips' }, r.a.map((a, q) => {
           const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
           const sp = el('span', { className: cls, text: `${q + 1}:${a || '–'}` });
@@ -795,7 +951,19 @@
   }
 
   $('#pen').onchange = renderRes;
-  const addRes = (a, nm) => res.push({ n, a, name: cleanText(nm, 60) || 'Öğrenci ' + (res.length + 1), o: false });
+  const addRes = (a, nm, meta = {}) => res.push({
+    n,
+    a,
+    name: cleanText(nm, 60) || 'Öğrenci ' + (res.length + 1),
+    o: true,
+    snap: meta.snap,
+    pr: meta.pr,
+    L: meta.L,
+    P: meta.P,
+    T: meta.T || T,
+    O: meta.O || O,
+    P_area: meta.P_area || P
+  });
   $('#rcam').onclick = () => camStart(null, true);
   $('#rfile').onclick = () => pick(addRes);
   $('#rclr').onclick = () => { res = []; renderRes(); msg('Sonuç listesi temizlendi'); };
@@ -851,7 +1019,14 @@
       msg('Pano erişimi engellendi · PNG indirip ekleyebilirsiniz');
     }
   });
-  $('#prt').onclick = () => print();
+  $('#prt').onclick = () => {
+    if (window.AndroidBridge && typeof window.AndroidBridge.printImage === 'function') {
+      const base64 = full.toDataURL('image/png').split(',')[1] || '';
+      window.AndroidBridge.printImage(base64, 'Optik-Oku-' + (T === 'm' ? 'Mini' : n));
+      return;
+    }
+    print();
+  };
 
   /* ---- Form Bilgi Alanlarını Temizle ---- */
   $('#fclr').onclick = () => {
