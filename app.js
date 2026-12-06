@@ -506,11 +506,16 @@
         const [a, b] = L.p(i, j);
         return bubDarkness(a, b, L.r, pa);
       });
-      const mx = Math.max(...s);
-      if (mx < .22) ans.push('');
-      else {
-        const thresh = Math.max(.22, .58 * mx);
-        const m = s.map((v, j) => v >= thresh ? j : -1).filter(j => j >= 0);
+      const sorted = [...s].sort((a, b) => b - a);
+      const mx = sorted[0] || 0;
+      const second = sorted[1] || 0;
+      if (mx < .20) {
+        ans.push('');
+      } else if (mx >= .34 && second >= .24 && (mx - second) < .07) {
+        ans.push('*');
+      } else {
+        const thresh = Math.max(.22, .64 * mx);
+        const m = s.map((v, j) => (v >= thresh && (mx - v) < .16) ? j : -1).filter(j => j >= 0);
         ans.push(m.length > 1 ? '*' : Q[m[0]]);
       }
     }
@@ -784,16 +789,18 @@
     const btnDrop = el('button', { type: 'button', className: 'dng', text: 'Vazgeç' });
     btnDrop.onclick = () => { rm.hidden = true; sc.paused = false; };
 
+    const rowsCount = Math.ceil(pend.n / 10);
+    chips.style.gridTemplateRows = `repeat(${rowsCount}, auto)`;
     const box = el('div', { className: 'mb' }, [
       el('h2', { text: 'Kağıt Okundu' }),
       inp,
       big,
       stats,
       g.t ? null : el('div', { className: 'warn', text: 'Cevap anahtarı boş; puanlama için önce Cevap Anahtarı sekmesini doldurun.' }),
-      createAnnotatedBlock(pend),
-      el('p', { className: 'm', text: 'Hatalı okunan soruya dokunarak şıkkı düzeltebilirsiniz:' }),
+      el('p', { className: 'm', text: 'Hatalı okunan soruya dokunarak şıkkı düzeltebilirsiniz (1, 2, 3... aşağı doğru 10 sütun):' }),
       chips,
-      el('div', { className: 'row' }, [btnNext, btnList, btnDrop])
+      el('div', { className: 'row' }, [btnNext, btnList, btnDrop]),
+      createAnnotatedBlock(pend)
     ]);
     rm.append(box);
     rm.hidden = false;
@@ -953,8 +960,11 @@
       ]);
 
       if (r.o) {
-        card.append(createAnnotatedBlock(r));
-        const chips = el('div', { className: 'chips' }, r.a.map((a, q) => {
+        const rowsCount = Math.ceil(r.a.length / 10);
+        const chips = el('div', {
+          className: 'chips',
+          style: `grid-template-rows:repeat(${rowsCount},auto)`
+        }, r.a.map((a, q) => {
           const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
           const sp = el('span', { className: cls, text: `${q + 1}:${a || '–'}` });
           sp.onclick = () => {
@@ -964,7 +974,10 @@
           };
           return sp;
         }));
-        card.append(chips);
+        const midBar = el('div', { className: 'row' }, [
+          el('span', { className: 'm', text: 'Şıklara dokunarak düzeltin · Kağıt önizlemesi aşağıda:' })
+        ]);
+        card.append(chips, midBar, createAnnotatedBlock(r));
       }
       rl.append(card);
     });

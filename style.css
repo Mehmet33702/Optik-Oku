@@ -960,3 +960,5 @@ section {
 .leg-ok { background: #16a34a; }
 .leg-no { background: #dc2626; }
 .leg-key { border: 2px solid #2563eb; background: transparent; }
+
+.chips{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-flow:column;gap:4px;padding:4px 0;overflow-x:auto}
