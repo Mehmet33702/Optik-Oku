@@ -37,9 +37,6 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: SVG donusturucu kur (librsvg)
-        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
-
       - name: Web dosyalarini hazirla ve Android projesini olustur
         run: |
           npm install
@@ -47,8 +44,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Uygulama ikonlarini olustur (icon.svg -> mipmap)
+      - name: Uygulama ikonlarini olustur (Optik Oku -> mipmap)
         run: |
+          python3 -m pip install pillow
           RES="android/app/src/main/res"
           mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26"
           cp android-extras/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
@@ -64,13 +62,58 @@ jobs:
 
           cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
 
-          declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
-          for DENSITY in "${!SIZES[@]}"; do
-            SIZE=${SIZES[$DENSITY]}
-            mkdir -p "$RES/mipmap-$DENSITY"
-            rsvg-convert -w "$SIZE" -h "$SIZE" icon.svg -o "$RES/mipmap-$DENSITY/ic_launcher.png"
-            cp "$RES/mipmap-$DENSITY/ic_launcher.png" "$RES/mipmap-$DENSITY/ic_launcher_round.png"
-          done
+          python3 - << 'PYEOF'
+          import os
+          from PIL import Image, ImageDraw
+
+          def make_icon(size):
+              s = size * 4
+              img = Image.new("RGBA", (s, s), (15, 23, 42, 255))
+              d = ImageDraw.Draw(img)
+
+              # Optik form kağıdı
+              pad_x = int(s * 0.23)
+              pad_y = int(s * 0.17)
+              rad = max(4, int(s * 0.06))
+              d.rounded_rectangle([pad_x, pad_y, s - pad_x, s - pad_y], radius=rad, fill=(255, 255, 255, 255), outline=(203, 213, 225, 255), width=max(2, int(s * 0.012)))
+
+              # Köşe hizalama karesi ve üst çizgi
+              sq = max(4, int(s * 0.055))
+              d.rounded_rectangle([pad_x + int(s * 0.04), pad_y + int(s * 0.04), pad_x + int(s * 0.04) + sq, pad_y + int(s * 0.04) + sq], radius=max(2, sq // 4), fill=(15, 23, 42, 255))
+              bar_x0 = pad_x + int(s * 0.12)
+              bar_y0 = pad_y + int(s * 0.055)
+              d.rounded_rectangle([bar_x0, bar_y0, s - pad_x - int(s * 0.05), bar_y0 + max(3, int(s * 0.032))], radius=max(2, int(s * 0.016)), fill=(203, 213, 225, 255))
+
+              # 3 satır x 4 şık optik baloncukları
+              cols = [s * 0.34, s * 0.45, s * 0.56, s * 0.67]
+              rows = [s * 0.41, s * 0.53, s * 0.65]
+              r_norm = max(3.0, s * 0.033)
+              r_sel = max(3.6, s * 0.040)
+              marked = {(0, 1): (22, 163, 74, 255), (1, 3): (22, 163, 74, 255), (2, 0): (29, 78, 216, 255)}
+
+              for ri, ry in enumerate(rows):
+                  for ci, cx in enumerate(cols):
+                      if (ri, ci) in marked:
+                          col = marked[(ri, ci)]
+                          d.ellipse([cx - r_sel, ry - r_sel, cx + r_sel, ry + r_sel], fill=col)
+                      else:
+                          d.ellipse([cx - r_norm, ry - r_norm, cx + r_norm, ry + r_norm], outline=(148, 163, 184, 255), width=max(2, int(s * 0.01)))
+
+              # Yeşil optik tarama çizgisi ve köşe ayraçları
+              beam_y = int(s * 0.58)
+              d.rectangle([int(s * 0.14), beam_y - max(2, int(s * 0.008)), int(s * 0.86), beam_y + max(2, int(s * 0.008))], fill=(34, 197, 94, 255))
+
+              return img.resize((size, size), Image.Resampling.LANCZOS)
+
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          res_root = "android/app/src/main/res"
+          for density, sz in sizes.items():
+              out_dir = os.path.join(res_root, f"mipmap-{density}")
+              os.makedirs(out_dir, exist_ok=True)
+              icon = make_icon(sz)
+              icon.save(os.path.join(out_dir, "ic_launcher.png"))
+              icon.save(os.path.join(out_dir, "ic_launcher_round.png"))
+          PYEOF
 
       - name: Kamera izinlerini ve guvenli MainActivity ayarlarini uygula
         run: |
@@ -79,13 +122,15 @@ jobs:
           mkdir -p "$PKG_DIR"
           cp android-extras/MainActivity.java "$PKG_DIR/MainActivity.java"
 
-      - name: APK derle
+      - name: APK derle ve adlandir
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Optik-Oku-v1.5.0.apk
 
       - name: APK'yi yukle (Artifact)
         uses: actions/upload-artifact@v4
         with:
           name: Optik-Oku-v1.5.0-Android-APK
-          path: "android/app/build/outputs/apk/debug/app-debug.apk"
+          path: "android/app/build/outputs/apk/debug/Optik-Oku-v1.5.0.apk"
           retention-days: 30
