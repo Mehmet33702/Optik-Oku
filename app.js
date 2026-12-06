@@ -421,6 +421,34 @@
     };
   }
 
+  
+  function measureSharpness(gray, W, H, P) {
+    if (!P || P.length < 4) return 0;
+    const xs = P.map(p => p.x), ys = P.map(p => p.y);
+    const x0 = Math.max(1, Math.floor(Math.min(...xs)));
+    const x1 = Math.min(W - 2, Math.ceil(Math.max(...xs)));
+    const y0 = Math.max(1, Math.floor(Math.min(...ys)));
+    const y1 = Math.min(H - 2, Math.ceil(Math.max(...ys)));
+    if (x1 <= x0 + 8 || y1 <= y0 + 8) return 0;
+    const stepX = Math.max(1, Math.floor((x1 - x0) / 140));
+    const stepY = Math.max(1, Math.floor((y1 - y0) / 140));
+    let sum = 0, sumSq = 0, count = 0;
+    for (let y = y0; y < y1; y += stepY) {
+      for (let x = x0; x < x1; x += stepX) {
+        const idx = y * W + x;
+        const gx = gray[idx + 1] - gray[idx - 1];
+        const gy = gray[idx + W] - gray[idx - W];
+        const mag = Math.abs(gx) + Math.abs(gy);
+        sum += mag;
+        sumSq += mag * mag;
+        count++;
+      }
+    }
+    if (!count) return 0;
+    const mean = sum / count;
+    return Math.max(0, (sumSq / count) - mean * mean);
+  }
+
   function readSheet(src, sw, sh, ms, n) {
     const f = Math.min(1, ms / Math.max(sw, sh)), W = Math.round(sw * f), H = Math.round(sh * f), N = W * H;
     wk.width = W; wk.height = H; wx.drawImage(src, 0, 0, W, H);
@@ -454,7 +482,8 @@
         if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
       }
       const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-      if (a >= 25 && bw / bh > .6 && bw / bh < 1.67 && a / (bw * bh) > .55 && Math.max(bw, bh) < lim) C.push({ a, x: sx / a, y: sy / a });
+      const aspect = bw / bh;
+      if (a >= 20 && aspect > .65 && aspect < 1.54 && a / (bw * bh) > .62 && Math.max(bw, bh) < lim) C.push({ a, x: sx / a, y: sy / a });
     }
     C.sort((p, q) => q.a - p.a);
     const M = C.slice(0, 4);
@@ -469,36 +498,71 @@
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
     const disc = (a, b, r) => {
       let t = 0, c = 0;
-      for (let i = -1; i <= 1; i += .4) for (let j = -1; j <= 1; j += .4) if (i * i + j * j <= 1) {
+      for (let i = -1; i <= 1; i += .35) for (let j = -1; j <= 1; j += .35) if (i * i + j * j <= 1) {
         const [u, v] = pr(a + i * r, b + j * r);
         if (u >= 0 && v >= 0 && u < W && v < H) { t += g[(v | 0) * W + (u | 0)]; c++; }
       }
       return c ? t / c : 255;
     };
+    const bubDarkness = (a, b, r, rowBg) => {
+      const ringSamples = [
+        disc(a - r * 1.45, b, r * 0.35),
+        disc(a + r * 1.45, b, r * 0.35),
+        disc(a, b - r * 1.25, r * 0.35),
+        disc(a, b + r * 1.25, r * 0.35)
+      ].filter(v => v > 15);
+      const localBg = ringSamples.length
+        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
+        : rowBg;
+      const refBg = Math.max(localBg, 25);
+
+      const jit = Math.min(0.75, r * 0.24);
+      const offsets = [
+        [0, 0],
+        [-jit, 0], [jit, 0], [0, -jit], [0, jit],
+        [-jit * 0.7, -jit * 0.7], [jit * 0.7, -jit * 0.7],
+        [-jit * 0.7, jit * 0.7], [jit * 0.7, jit * 0.7]
+      ];
+      let best = 0;
+      for (const [dx, dy] of offsets) {
+        const val = disc(a + dx, b + dy, r * 0.54);
+        const dark = Math.max(0, 1 - val / refBg);
+        if (dark > best) best = dark;
+      }
+      return best;
+    };
     const L = lay(n), ans = [];
     for (let i = 0; i < n; i++) {
-      let pa = 0;
-      for (let j = 0; j < O - 1; j++) {
+      let pa = 0, pc = 0;
+      for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
-        pa += disc(a + L.sp / 2, b, Math.min(1, .8 * (L.sp / 2 - L.r)));
+        const gapX = j < O - 1 ? a + L.sp * 0.5 : a - L.sp * 0.5;
+        const dGap = disc(gapX, b, Math.min(1.0, 0.7 * Math.max(0.7, L.sp * 0.5 - L.r * 0.6)));
+        if (dGap > 20) { pa += dGap; pc++; }
       }
-      pa = Math.max(pa / (O - 1), 1);
+      pa = Math.max(pc ? pa / pc : 220, 1);
       const s = Array.from({ length: O }, (_, j) => {
         const [a, b] = L.p(i, j);
-        return Math.max(0, 1 - disc(a, b, .6 * L.r) / pa);
+        return bubDarkness(a, b, L.r, pa);
       });
-      const mx = Math.max(...s);
-      if (mx < .25) ans.push('');
-      else {
-        const m = s.map((v, j) => v >= Math.max(.25, .6 * mx) ? j : -1).filter(j => j >= 0);
-        ans.push(m.length > 1 ? '*' : Q[m[0]]);
+      const sorted = [...s].sort((a, b) => b - a);
+      const mx = sorted[0] || 0;
+      const second = sorted[1] || 0;
+      if (mx < .22) {
+        ans.push('');
+      } else if (mx >= .38 && second >= .28 && (mx - second) < .055) {
+        ans.push('*');
+      } else {
+        const bestIdx = s.indexOf(mx);
+        ans.push(Q[bestIdx]);
       }
     }
+    const sharpness = measureSharpness(g, W, H, P);
     const snap = document.createElement('canvas');
     snap.width = W;
     snap.height = H;
     snap.getContext('2d').drawImage(wk, 0, 0);
-    return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
+    return { ok: true, a: ans, W, H, pr, L, P, snap, sharpness, T, O, P_area: P };
   }
 
 
@@ -520,7 +584,7 @@
       const [p0x, p0y] = item.pr(0, 0);
       const [p1x, p1y] = item.pr(10, 0);
       const mmScale = Math.hypot(p1x - p0x, p1y - p0y) / 10;
-      const rad = Math.max(5, item.L.r * mmScale * 1.35);
+      const rad = Math.max(4, item.L.r * mmScale * 1.05);
 
       // Köşe işaretlerini vurgula
       if (item.P) {
@@ -645,7 +709,19 @@
     const v = $('#v');
     v.srcObject = stream;
     await v.play();
-    sc = { cb, multi, last: null, paused: false, scanning: false };
+    sc = {
+      cb,
+      multi,
+      last: null,
+      lastMeta: null,
+      bestHiRes: null,
+      paused: false,
+      scanning: false,
+      auto: true,
+      stableCount: 0,
+      lastSig: '',
+      cooldownUntil: Date.now() + 900
+    };
     $('#cam').hidden = false;
     loop();
   }
@@ -661,7 +737,7 @@
 
   function loop() {
     if ($('#cam').hidden) return;
-    if (sc.paused || sc.scanning) { setTimeout(loop, 350); return; }
+    if (sc.paused || sc.scanning) { setTimeout(loop, 320); return; }
     const v = $('#v');
     if (v.videoWidth) {
       sc.scanning = true;
@@ -670,12 +746,42 @@
         cv.width = r.W; cv.height = r.H; cx.drawImage(wk, 0, 0);
         if (r.ok) {
           ov(r);
-          sc.last = r.a;
-          sc.lastMeta = r;
-          $('#ct').textContent = 'Form algılandı · ' + r.a.filter(Boolean).length + ' işaret' + (sc.multi ? ' · ' + res.length + ' kayıtlı' : '');
+          const curSharp = r.sharpness || 0;
+          if (!sc.bestHiRes || curSharp >= (sc.bestHiRes.sharpness || 0) * 0.96) {
+            const hi = readSheet(v, v.videoWidth, v.videoHeight, 1600, n);
+            if (hi && hi.ok) {
+              sc.bestHiRes = hi;
+            }
+          }
+          const active = sc.bestHiRes || r;
+          sc.last = active.a;
+          sc.lastMeta = active;
+
+          const sig = r.a.join(',');
+          const isSharpEnough = curSharp >= 180;
+          if (isSharpEnough && sig === sc.lastSig && r.a.filter(Boolean).length > 0) {
+            sc.stableCount = (sc.stableCount || 0) + 1;
+          } else {
+            sc.lastSig = sig;
+            sc.stableCount = isSharpEnough ? 1 : 0;
+          }
+
+          const canAuto = sc.auto && Date.now() >= (sc.cooldownUntil || 0) && sc.stableCount >= 2;
+          if (canAuto) {
+            triggerCapture(true);
+            return;
+          }
+
+          const qTag = !isSharpEnough
+            ? 'Sabit tutun'
+            : (sc.auto ? `Oto çekim hazırlanıyor (${Math.min(sc.stableCount, 2)}/2)` : 'Net kare hazır');
+          $('#ct').textContent = `${qTag} · ${active.a.filter(Boolean).length} işaret` + (sc.multi ? ' · ' + res.length + ' kayıtlı' : '');
         } else {
           sc.last = null;
           sc.lastMeta = null;
+          sc.bestHiRes = null;
+          sc.stableCount = 0;
+          sc.lastSig = '';
           $('#ct').textContent = r.m;
         }
         $('#cap').disabled = !r.ok;
@@ -683,7 +789,7 @@
         sc.scanning = false;
       }
     }
-    setTimeout(loop, 350);
+    setTimeout(loop, 320);
   }
 
   function ov(r) {
@@ -701,14 +807,17 @@
     });
   }
 
-  $('#cap').onclick = () => {
+  function triggerCapture(isAuto = false) {
     if (!sc.last) return;
-    const meta = sc.lastMeta || {};
+    const active = sc.bestHiRes || sc.lastMeta || {};
+    const answers = (active.a || sc.last).slice();
+    const meta = active.snap ? active : (sc.lastMeta || {});
     if (sc.multi) {
       sc.paused = true;
+      sc.stableCount = 0;
       pend = {
         n,
-        a: sc.last.slice(),
+        a: answers,
         name: 'Öğrenci ' + (res.length + 1),
         snap: meta.snap,
         pr: meta.pr,
@@ -719,11 +828,14 @@
         P_area: P
       };
       showRes();
+      if (isAuto) msg('Net ve sabit kare otomatik yakalandı');
     } else {
-      sc.cb(sc.last, '', meta);
+      sc.cb(answers, '', meta);
       closeCam();
     }
-  };
+  }
+
+  $('#cap').onclick = () => triggerCapture(false);
 
   function showRes() {
     const g = grade(pend), k = keys[pend.n] || [], rm = $('#rm');
@@ -744,9 +856,13 @@
       el('div', { className: 'stat hi' }, [el('span', { text: 'Puan' }), el('b', { text: g.t ? g.p.toFixed(1) : '–' })])
     ]);
 
-    const chips = el('div', { className: 'chips' }, pend.a.map((a, q) => {
+    const rowsCount = Math.ceil(pend.n / 10);
+    const chips = el('div', {
+      className: 'chips',
+      style: `grid-template-rows:repeat(${rowsCount},minmax(26px,auto))`
+    }, pend.a.map((a, q) => {
       const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
-      const sp = el('span', { className: cls, text: `${q + 1}:${a || '–'}` });
+      const sp = el('span', { className: cls, text: `${q + 1}- ${a || '–'}` });
       sp.onclick = () => {
         const opts = ['', ...Q.slice(0, O)];
         pend.a[q] = opts[(opts.indexOf(pend.a[q]) + 1) % opts.length];
@@ -756,13 +872,13 @@
     }));
 
     const btnNext = el('button', { type: 'button', className: 'p', text: 'Kaydet ve Yeni Kağıt Oku' });
-    btnNext.onclick = () => { saveRes(); rm.hidden = true; sc.paused = false; msg('Kaydedildi · toplam ' + res.length); };
+    btnNext.onclick = () => { saveRes(); rm.hidden = true; sc.stableCount = 0; sc.lastSig = ''; sc.cooldownUntil = Date.now() + 1200; sc.paused = false; msg('Kaydedildi · toplam ' + res.length); };
 
     const btnList = el('button', { type: 'button', text: 'Kaydet ve Listeyi Gör' });
     btnList.onclick = () => { saveRes(); closeCam(); const l = $('#rl').lastElementChild; if (l) l.scrollIntoView({ block: 'center' }); };
 
     const btnDrop = el('button', { type: 'button', className: 'dng', text: 'Vazgeç' });
-    btnDrop.onclick = () => { rm.hidden = true; sc.paused = false; };
+    btnDrop.onclick = () => { rm.hidden = true; sc.stableCount = 0; sc.lastSig = ''; sc.cooldownUntil = Date.now() + 1000; sc.paused = false; };
 
     const box = el('div', { className: 'mb' }, [
       el('h2', { text: 'Kağıt Okundu' }),
@@ -771,10 +887,11 @@
       stats,
       g.t ? null : el('div', { className: 'warn', text: 'Cevap anahtarı boş; puanlama için önce Cevap Anahtarı sekmesini doldurun.' }),
       createAnnotatedBlock(pend),
-      el('p', { className: 'm', text: 'Hatalı okunan soruya dokunarak şıkkı düzeltebilirsiniz:' }),
-      chips,
-      el('div', { className: 'row' }, [btnNext, btnList, btnDrop])
+      el('div', { className: 'row' }, [btnNext, btnList, btnDrop]),
+      el('p', { className: 'm', text: 'Şıklar (10 sütun · aşağı doğru · dokunarak düzeltin):' }),
+      chips
     ]);
+
     rm.append(box);
     rm.hidden = false;
   }
@@ -933,10 +1050,13 @@
       ]);
 
       if (r.o) {
-        card.append(createAnnotatedBlock(r));
-        const chips = el('div', { className: 'chips' }, r.a.map((a, q) => {
+        const rowsCount = Math.ceil(r.a.length / 10);
+        const chips = el('div', {
+          className: 'chips',
+          style: `grid-template-rows:repeat(${rowsCount},minmax(26px,auto))`
+        }, r.a.map((a, q) => {
           const cls = !k[q] || !a ? '' : a === k[q] ? 'ok' : 'no';
-          const sp = el('span', { className: cls, text: `${q + 1}:${a || '–'}` });
+          const sp = el('span', { className: cls, text: `${q + 1}- ${a || '–'}` });
           sp.onclick = () => {
             const opts = ['', ...Q.slice(0, O)];
             r.a[q] = opts[(opts.indexOf(r.a[q]) + 1) % opts.length];
@@ -944,7 +1064,10 @@
           };
           return sp;
         }));
-        card.append(chips);
+        const midBar = el('div', { className: 'row' }, [
+          el('span', { className: 'm', text: 'Şıklar (10 sütun · aşağı doğru · dokunarak düzeltin):' })
+        ]);
+        card.append(createAnnotatedBlock(r), midBar, chips);
       }
       rl.append(card);
     });

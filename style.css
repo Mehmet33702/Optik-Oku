@@ -637,25 +637,33 @@ section {
 }
 
 .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 4px;
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 0;
+  padding: 0;
   border-top: 1px solid var(--l);
+  border-left: 1px solid var(--l);
+  overflow-x: auto;
 }
 
 .chips span {
-  padding: 6px 9px;
-  min-height: 32px;
-  display: inline-flex;
+  min-height: 26px;
+  padding: 4px 2px;
+  display: flex;
   align-items: center;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
+  justify-content: center;
+  border-radius: 0;
+  font-size: 9.5px;
+  line-height: 1.1;
+  font-weight: 700;
   background: var(--c2);
-  border: 1px solid var(--l);
+  border-right: 1px solid var(--l);
+  border-bottom: 1px solid var(--l);
   cursor: pointer;
   user-select: none;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .chips .ok {
@@ -960,3 +968,5 @@ section {
 .leg-ok { background: #16a34a; }
 .leg-no { background: #dc2626; }
 .leg-key { border: 2px solid #2563eb; background: transparent; }
+
+.chips{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-auto-flow:column;gap:4px;padding:4px 0;overflow-x:auto}
