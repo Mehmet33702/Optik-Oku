@@ -1,4 +1,5 @@
 # Optik Oku v2.4.2
+https://mehmet33702.github.io/Optik-Oku/
 
 Çevrimdışı optik form üretici, cevap anahtarı tanımlayıcı ve kamera/dosya tabanlı optik okuyucu (Web + GitHub Pages + Android APK).
 
