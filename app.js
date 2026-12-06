@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '2.4.2';
+  const APP_VERSION = '1.5.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -10,6 +10,9 @@
   const MAX_DECOMPRESSED_BYTES = 75 * 1024 * 1024;
   const MAX_IMAGE_PIXELS = 25000000;
   const ALLOWED_Q_COUNTS = [20, 50, 100];
+  const ALLOWED_OPTIONS = [4, 5];
+  const ALLOWED_AREAS = [40, 45, 50, 55, 60, 65, 70];
+  const ALLOWED_PENALTIES = [0, 3, 4];
   const INFO_LIMITS = { k1: 80, k2: 80, ex: 80, dt: 40, tm: 40, yr: 60 };
 
   const $ = s => document.querySelector(s);
@@ -119,6 +122,26 @@
     applyTheme(order[(order.indexOf(theme) + 1) % order.length]);
   };
 
+  /* ---- Açılır-Kapanır (Accordion) Kontrolü ---- */
+  document.querySelectorAll('.acc-head').forEach(head => {
+    const toggleAcc = () => {
+      const targetId = head.dataset.acc;
+      const body = document.getElementById(targetId);
+      if (!body) return;
+      const isExpanded = head.getAttribute('aria-expanded') === 'true';
+      const nextState = !isExpanded;
+      head.setAttribute('aria-expanded', String(nextState));
+      body.hidden = !nextState;
+    };
+    head.addEventListener('click', toggleAcc);
+    head.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleAcc();
+      }
+    });
+  });
+
   const key = () => {
     if (!Array.isArray(keys[n]) || keys[n].length !== n) {
       const prev = Array.isArray(keys[n]) ? keys[n] : [];
@@ -136,7 +159,7 @@
   };
 
   const dl = (b, nm) => {
-    const safeName = String(nm || 'dosya').replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const safeName = String(nm || 'dosya').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '') || 'optik-oku-cikti';
     if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -715,7 +738,9 @@
       else if (a === k[i]) d++;
       else y++;
     });
-    const f = +$('#pen').value, net = d - (f ? y / f : 0);
+    const rawPen = +$('#pen').value;
+    const f = ALLOWED_PENALTIES.includes(rawPen) ? rawPen : 0;
+    const net = d - (f ? y / f : 0);
     return { d, y, b, t, net, p: t ? Math.max(0, net) / t * 100 : 0 };
   }
 
@@ -804,7 +829,7 @@
     const r = lay(n).r, wr = $('#wr');
     if (m) {
       wr.hidden = false;
-      wr.textContent = 'Mini form 105×90 mm boyutundadır: A4 sayfanın sağ alt köşesine yerleşir, kalan 5 hücre sınav soruları için boş bırakılır.';
+      wr.textContent = `Mini form (20 soru, ${O} şık) 105×90 mm boyutundadır: A4 sayfanın sağ alt köşesine yerleşir, kalan 5 hücre sınav soruları için boş bırakılır.`;
     } else if (r < 1.9) {
       wr.hidden = false;
       wr.textContent = `Uyarı: Bu alan oranında ${n} soru için baloncuklar küçük kalıyor (≈${(2 * r).toFixed(1)} mm). Okuma güvenilirliği için Alan oranını büyütün veya Şık sayısını 4 yapın.`;
@@ -890,14 +915,30 @@
     msg('Tüm yerel veriler sıfırlandı');
   };
 
-  /* ---- Genel Kontroller & Sekmeler ---- */
+  /* ---- Genel Kontroller & Sekmeler (Beyaz Liste Doğrulamalı) ---- */
   function refresh() { kgrid(); renderRes(); }
 
-  $('#N').onchange = e => { n = +e.target.value; renderForm(); refresh(); };
-  $('#O').onchange = e => { O = +e.target.value; renderForm(); refresh(); };
-  $('#P').onchange = e => { P = +e.target.value; renderForm(); refresh(); };
+  $('#N').onchange = e => {
+    const val = +e.target.value;
+    if (ALLOWED_Q_COUNTS.includes(val)) { n = val; renderForm(); refresh(); }
+  };
+  $('#O').onchange = e => {
+    const val = +e.target.value;
+    if (ALLOWED_OPTIONS.includes(val)) {
+      O = val;
+      renderForm();
+      refresh();
+      if (T === 'm') msg(`Mini (20) · ${O} şıklı form hazır`);
+    }
+  };
+  $('#P').onchange = e => {
+    const val = +e.target.value;
+    if (ALLOWED_AREAS.includes(val)) { P = val; renderForm(); refresh(); }
+  };
   $('#T').onchange = e => {
-    T = e.target.value;
+    const val = e.target.value;
+    if (val !== 'f' && val !== 'm') return;
+    T = val;
     const m = T === 'm';
     if (m) { n = 20; $('#N').value = 20; }
     $('#N').disabled = $('#P').disabled = m;

@@ -5,26 +5,21 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Optik Form Kağıdı -->
     <path
         android:fillColor="#FFFFFF"
         android:strokeColor="#CBD5E1"
         android:strokeWidth="1.2"
         android:pathData="M28,18h52c3.3,0 6,2.7 6,6v60c0,3.3 -2.7,6 -6,6H28c-3.3,0 -6,-2.7 -6,-6V24C22,20.7 24.7,18 28,18z"/>
 
-    <!-- Köşe Kalibrasyon Kareleri -->
     <path android:fillColor="#0F172A" android:pathData="M27,23h7v7h-7z"/>
     <path android:fillColor="#0F172A" android:pathData="M75,23h5v5h-5z"/>
     <path android:fillColor="#0F172A" android:pathData="M27,80h5v5h-5z"/>
     <path android:fillColor="#0F172A" android:pathData="M75,80h5v5h-5z"/>
 
-    <!-- Başlık Çizgisi -->
     <path android:fillColor="#CBD5E1" android:pathData="M38,24.5h32v3.5H38z"/>
 
-    <!-- Taranmış Üst Alan Yeşil Yansıması -->
     <path android:fillColor="#2622C55E" android:pathData="M18,33h72v24H18z"/>
 
-    <!-- 1. Satır Baloncuklar (Taranmış - Yeşil + Hedef Halkası) -->
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M35,40m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
     <path android:fillColor="#16A34A"
@@ -36,7 +31,6 @@
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M73,40m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
 
-    <!-- 2. Satır Baloncuklar (Taranmış - Yeşil + Hedef Halkası) -->
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M35,51.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
@@ -48,7 +42,6 @@
     <path android:strokeColor="#22C55E" android:strokeWidth="0.9" android:fillColor="#00000000"
         android:pathData="M73,51.5m-5.1,0a5.1,5.1 0,1 1,10.2 0a5.1,5.1 0,1 1,-10.2 0"/>
 
-    <!-- 3. Satır Baloncuklar (Henüz Taranmamış - Mavi) -->
     <path android:fillColor="#1D4ED8"
         android:pathData="M35,64.5m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0"/>
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
@@ -58,7 +51,6 @@
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M73,64.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
 
-    <!-- 4. Satır Baloncuklar (Henüz Taranmamış - Mavi) -->
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M35,75.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
@@ -68,7 +60,6 @@
     <path android:strokeColor="#94A3B8" android:strokeWidth="1.2" android:fillColor="#00000000"
         android:pathData="M73,75.5m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0"/>
 
-    <!-- Vizör Köşeleri -->
     <path android:strokeColor="#16A34A" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
         android:pathData="M18,39V33H24"/>
     <path android:strokeColor="#16A34A" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
@@ -78,7 +69,6 @@
     <path android:strokeColor="#16A34A" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"
         android:pathData="M90,51V57H84"/>
 
-    <!-- Aktif Tarama Lazer Çizgisi -->
     <path android:strokeColor="#22C55E" android:strokeWidth="2.4" android:strokeLineCap="round"
         android:pathData="M15,57h78"/>
     <path android:strokeColor="#FFFFFF" android:strokeWidth="0.8" android:strokeLineCap="round"

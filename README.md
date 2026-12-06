@@ -1,5 +1,4 @@
-# Optik Oku v2.4.2
-https://mehmet33702.github.io/Optik-Oku/
+# Optik Oku v1.5.0
 
 Çevrimdışı optik form üretici, cevap anahtarı tanımlayıcı ve kamera/dosya tabanlı optik okuyucu (Web + GitHub Pages + Android APK).
 
@@ -13,4 +12,6 @@ https://mehmet33702.github.io/Optik-Oku/
 1. Bu klasördeki tüm dosyaları GitHub deponuzun kök dizinine yükleyin (`.github/workflows/build-apk.yml` dahil).
 2. GitHub deponuzda **Actions** sekmesine girin.
 3. **Android APK Derle** iş akışını çalıştırın (veya `main` dalına push yapın).
-4. Derleme tamamlandığında **Artifacts** bölümünden `Optik-Oku-v2.4.2-debug` dosyasını indirip Android cihazınıza kurun.
+4. Derleme tamamlandığında **Artifacts** bölümünden `Optik-Oku-v1.5.0-debug` dosyasını indirip Android cihazınıza kurun.
+## Mini (20) 4 Şıklı Form Kullanımı
+- Üst kontrol çubuğundan **Tür: Mini (20)** ve **Şık: 4** seçerek 20 soruluk, **A–B–C–D** 4 şıklı mini formu anında üretebilir, PDF/PNG olarak indirebilir, cevap anahtarı oluşturabilir ve kamera/dosya ile okuyabilirsiniz.
