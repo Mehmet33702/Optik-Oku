@@ -30,9 +30,10 @@ jobs:
       - name: SVG Dönüştürücü Kur (librsvg)
         run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
 
-      - name: Bağımlılıkları Yükle ve Android Projesini Oluştur
+      - name: Web Dosyalarını Hazırla ve Android Projesini Oluştur
         run: |
           npm install
+          npm run build:web
           npx cap add android
           npx cap sync android
 
@@ -57,7 +58,7 @@ jobs:
           for DENSITY in "${!SIZES[@]}"; do
             SIZE=${SIZES[$DENSITY]}
             mkdir -p "$RES/mipmap-$DENSITY"
-            rsvg-convert -w "$SIZE" -h "$SIZE" www/icon.svg -o "$RES/mipmap-$DENSITY/ic_launcher.png"
+            rsvg-convert -w "$SIZE" -h "$SIZE" icon.svg -o "$RES/mipmap-$DENSITY/ic_launcher.png"
             cp "$RES/mipmap-$DENSITY/ic_launcher.png" "$RES/mipmap-$DENSITY/ic_launcher_round.png"
           done
 
