@@ -749,7 +749,7 @@ button.det-btn:hover:not(:disabled) {
 #cv {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
 }
 
@@ -760,15 +760,14 @@ button.det-btn:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(64px + var(--st)) calc(18px + var(--sr)) calc(24px + var(--sb)) calc(18px + var(--sl));
+  padding: calc(58px + var(--st)) calc(12px + var(--sr)) calc(20px + var(--sb)) calc(12px + var(--sl));
 }
 
 .cam-frame {
   position: relative;
-  width: min(94vw, 520px);
-  height: min(82dvh, 740px);
-  aspect-ratio: 210 / 297;
-  max-width: 100%;
+  width: 100%;
+  height: 100%;
+  max-width: 620px;
   max-height: 100%;
   border: 0;
   border-radius: 0;

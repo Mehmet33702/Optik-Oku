@@ -1202,7 +1202,7 @@
       return { hits: [true, true, true, true], count: 4, allAligned: true };
     }
 
-    const scale = Math.min(cvRect.width / r.W, cvRect.height / r.H);
+    const scale = Math.max(cvRect.width / r.W, cvRect.height / r.H);
     const offX = cvRect.left + (cvRect.width - r.W * scale) * 0.5;
     const offY = cvRect.top + (cvRect.height - r.H * scale) * 0.5;
 
