@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.26.0';
+  const APP_VERSION = '1.27.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -37,7 +37,9 @@
   /* ---- Girdi & Nesne Temizleme Yardımcıları ---- */
   function cleanText(val, maxLen = 80, allowNewline = false) {
     const s = String(val ?? '');
-    const re = allowNewline ? /[\x00-\x09\x0B-\x1F\x7F]/g : /[\x00-\x1F\x7F]/g;
+    const re = allowNewline
+      ? /[\x00-\x09\x0B-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g
+      : /[\x00-\x09\x0B-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g;
     return s.replace(re, '').slice(0, maxLen);
   }
 
@@ -159,11 +161,13 @@
 
   const dl = (b, nm) => {
     const safeName = String(nm || 'dosya').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '') || 'optik-oku-cikti';
-    if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function' && b && b.size <= MAX_FILE_BYTES) {
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64 = String(reader.result || '').split(',')[1] || '';
-        window.AndroidBridge.saveBase64File(base64, safeName, b.type || 'application/octet-stream');
+        if (!base64 || base64.length > 36 * 1024 * 1024) return;
+        const mime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(String(b.type || '')) ? String(b.type) : 'application/octet-stream';
+        try { window.AndroidBridge.saveBase64File(base64, safeName.slice(0, 120), mime); } catch (_) {}
       };
       reader.readAsDataURL(b);
       return;
@@ -385,7 +389,9 @@
 
   /* ---- Güvenli PDF Görüntü Çıkarma ---- */
   async function pdfImgs(buf) {
-    const u = new Uint8Array(buf), s = new TextDecoder('latin1').decode(u), out = [];
+    const u = new Uint8Array(buf);
+    if (u.length < 5 || u[0] !== 0x25 || u[1] !== 0x50 || u[2] !== 0x44 || u[3] !== 0x46 || u[4] !== 0x2D) return [];
+    const s = new TextDecoder('latin1').decode(u), out = [];
     let p = 0, streamsSeen = 0;
     while ((p = s.indexOf('stream', p)) >= 0 && out.length < MAX_PDF_PAGES && streamsSeen < MAX_PDF_STREAMS) {
       streamsSeen++;
@@ -1338,7 +1344,7 @@
     if (!res.length) { msg('Dışa aktarılacak sonuç yok'); return; }
     const safeCell = v => {
       let s = String(v ?? '').replace(/[\r\n]+/g, ' ');
-      if (/^[=+\-@\t]/.test(s)) s = "'" + s;
+      if (/^\s*[=+-@\t\r]/.test(s)) s = "'" + s;
       return '"' + s.replace(/"/g, '""') + '"';
     };
     const rows = [['Ad', 'Soru', 'Doğru', 'Yanlış', 'Boş', 'Net', 'Puan', 'Cevaplar']].concat(

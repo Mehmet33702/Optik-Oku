@@ -1,4 +1,4 @@
-# Optik Oku v1.26.0
+# Optik Oku v1.27.0
 
 https://mehmet33702.github.io/Optik-Oku/
 
