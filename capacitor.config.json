@@ -1,9 +1,10 @@
 {
-  "appId": "tr.gov.optikoku.app",
+  "appId": "io.github.mehmet33702.optikoku",
   "appName": "Optik Oku",
   "webDir": "dist",
   "server": {
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "allowNavigation": []
   },
   "android": {
     "allowMixedContent": false,

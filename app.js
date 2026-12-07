@@ -72,7 +72,7 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
+        const parsed = JSON.parse(raw, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           keys = sanitizeKeys(parsed.keys);
           I = sanitizeInfo(parsed.info);
@@ -159,15 +159,32 @@
     msg.t = setTimeout(() => { m.hidden = true; }, 3200);
   };
 
+  const isTrustedBridge = () => {
+    if (!window.AndroidBridge) return false;
+    const proto = window.location && window.location.protocol;
+    const host = window.location && window.location.hostname;
+    return proto === 'https:' && (host === 'localhost' || host === '127.0.0.1');
+  };
+
+  const sanitizeFileName = (nm, fallback = 'optik-oku-cikti') => {
+    const cleaned = String(nm || fallback)
+      .replace(/\.\./g, '_')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^[._-]+/, '')
+      .slice(0, 120);
+    return cleaned || fallback;
+  };
+
   const dl = (b, nm) => {
-    const safeName = String(nm || 'dosya').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '') || 'optik-oku-cikti';
-    if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function' && b && b.size <= MAX_FILE_BYTES) {
+    const safeName = sanitizeFileName(nm);
+    if (isTrustedBridge() && typeof window.AndroidBridge.saveBase64File === 'function' && b && b.size <= MAX_FILE_BYTES) {
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64 = String(reader.result || '').split(',')[1] || '';
-        if (!base64 || base64.length > 36 * 1024 * 1024) return;
-        const mime = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(String(b.type || '')) ? String(b.type) : 'application/octet-stream';
-        try { window.AndroidBridge.saveBase64File(base64, safeName.slice(0, 120), mime); } catch (_) {}
+        if (!base64 || base64.length > 36 * 1024 * 1024 || !/^[A-Za-z0-9+/=]+$/.test(base64)) return;
+        const rawMime = String(b.type || '').split(';')[0].trim();
+        const mime = /^(application\/pdf|application\/json|image\/png|text\/csv)$/i.test(rawMime) ? rawMime : 'application/octet-stream';
+        try { window.AndroidBridge.saveBase64File(base64, safeName, mime); } catch (_) {}
       };
       reader.readAsDataURL(b);
       return;
@@ -473,6 +490,7 @@
     if (!_S || _S.length < reqS) _S = new Float64Array(reqS);
 
     const g = _g, S = _S, bin = _bin, stk = _stk;
+    g.fill(0, 0, N);
     bin.fill(0, 0, N);
     for (let x = 0; x <= W; x++) S[x] = 0;
 
@@ -1835,9 +1853,11 @@
   });
   $('#prt').onclick = () => {
     const printable = getPrintableCanvas();
-    if (window.AndroidBridge && typeof window.AndroidBridge.printImage === 'function') {
+    if (isTrustedBridge() && typeof window.AndroidBridge.printImage === 'function') {
       const base64 = printable.toDataURL('image/png').split(',')[1] || '';
-      window.AndroidBridge.printImage(base64, 'Optik-Oku-' + (T === 'm' ? 'Mini' : n));
+      if (base64 && base64.length <= 36 * 1024 * 1024 && /^[A-Za-z0-9+/=]+$/.test(base64)) {
+        try { window.AndroidBridge.printImage(base64, sanitizeFileName('Optik-Oku-' + (T === 'm' ? 'Mini' : n))); } catch (_) {}
+      }
       return;
     }
     $('#pp').src = printable.toDataURL('image/png');
@@ -1872,7 +1892,7 @@
     e.target.value = '';
     if (!file || file.size > 2 * 1024 * 1024) { msg('Geçersiz veya çok büyük yedek dosyası'); return; }
     try {
-      const data = JSON.parse(await file.text());
+      const data = JSON.parse(await file.text(), (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
       if (data && typeof data === 'object' && !Array.isArray(data)) {
         if (data.keys) keys = sanitizeKeys(data.keys);
         if (data.info) I = sanitizeInfo(data.info);
