@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Kağıt gövdesi (güvenli orta alanda) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#CBD5E1"
+        android:strokeWidth="1.6"
+        android:pathData="M33,24h42c2.2,0 4,1.8 4,4v52c0,2.2 -1.8,4 -4,4H33c-2.2,0 -4,-1.8 -4,-4V28c0,-2.2 1.8,-4 4,-4z"/>
+
+    <!-- Üst hizalama karesi ve başlık çizgisi -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M35,30h7v7h-7z"/>
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M46,32h24v4h-24z"/>
+
+    <!-- 1. satır baloncuklar (2. şık yeşil işaretli) -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M42,43a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#16A34A"
+        android:pathData="M50,42.5a3.7,3.7 0 1,1 0,7.4a3.7,3.7 0 1,1 0,-7.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M58,43a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M66,43a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+
+    <!-- 2. satır baloncuklar (4. şık yeşil işaretli) -->
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M42,54a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M50,54a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M58,54a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#16A34A"
+        android:pathData="M66,53.5a3.7,3.7 0 1,1 0,7.4a3.7,3.7 0 1,1 0,-7.4z"/>
+
+    <!-- 3. satır baloncuklar (1. şık mavi işaretli) -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M42,64.5a3.7,3.7 0 1,1 0,7.4a3.7,3.7 0 1,1 0,-7.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M50,65a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M58,65a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M66,65a3.2,3.2 0 1,1 0,6.4a3.2,3.2 0 1,1 0,-6.4z"/>
+
+    <!-- Optik tarama çerçevesi ve yeşil tarama çizgisi -->
+    <path
+        android:strokeColor="#16A34A"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M25,45v-5h5M83,45v-5h-5M25,58v5h5M83,58v5h-5"/>
+    <path
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M23,63h62"/>
+</vector>

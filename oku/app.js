@@ -598,11 +598,11 @@
 
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
-      const minDark = fastPreview ? .27 : .24;
-      const minContrast = fastPreview ? .095 : .075;
+      const minDark = fastPreview ? .30 : .27;
+      const minContrast = fastPreview ? .11 : .095;
 
       if (mx < minDark || contrast < minContrast) ans[i] = '';
-      else if (mx >= .38 && second >= .28 && (mx - second) < .055) ans[i] = '*';
+      else if (mx >= .40 && second >= .30 && (mx - second) < .065) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -616,8 +616,83 @@
     return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
   }
 
+  /* ---- Çekim Sonrası Netleştirme ve Okunabilirlik İyileştirme ---- */
+  function enhanceResultCanvas(canvas, boundsMm = null, pxPerMm = 4.2) {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const src = imgData.data;
+
+    // 1. Yumuşak bulanıklaştırma (3x3 kutu filtresi) ile Unsharp Mask hazırlığı
+    const blur = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++) {
+      const y0 = y > 0 ? y - 1 : 0;
+      const y1 = y + 1 < h ? y + 1 : h - 1;
+      for (let x = 0; x < w; x++) {
+        const x0 = x > 0 ? x - 1 : 0;
+        const x1 = x + 1 < w ? x + 1 : w - 1;
+        let rS = 0, gS = 0, bS = 0, nC = 0;
+        for (let yy = y0; yy <= y1; yy++) {
+          for (let xx = x0; xx <= x1; xx++) {
+            const p = (yy * w + xx) * 4;
+            rS += src[p]; gS += src[p + 1]; bS += src[p + 2]; nC++;
+          }
+        }
+        const o = (y * w + x) * 3;
+        blur[o] = rS / nC; blur[o + 1] = gS / nC; blur[o + 2] = bS / nC;
+      }
+    }
+
+    // 2. Keskinleştirme (Unsharp Mask) + okunabilirlik için hafif kontrast/parlaklık dengesi
+    const sharpAmount = 1.65;
+    const contrast = 1.14;
+    const brightness = 5;
+    for (let y = 0; y < h; y++) {
+      const mmY = y / pxPerMm;
+      for (let x = 0; x < w; x++) {
+        const mmX = x / pxPerMm;
+        const p = (y * w + x) * 4;
+
+        // Karelerin dışındaki alanları temiz beyaz yap
+        if (boundsMm && (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY)) {
+          src[p] = 255; src[p + 1] = 255; src[p + 2] = 255; src[p + 3] = 255;
+          continue;
+        }
+
+        const o = (y * w + x) * 3;
+        for (let c = 0; c < 3; c++) {
+          const orig = src[p + c];
+          const unsharp = orig + sharpAmount * (orig - blur[o + c]);
+          const adj = (unsharp - 128) * contrast + 128 + brightness;
+          src[p + c] = adj < 0 ? 0 : adj > 255 ? 255 : adj;
+        }
+        src[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  }
+
+  function getCornerBoundsMm(formType, qCount) {
+    if (formType === 'm') {
+      return { minX: 4.5, maxX: 101.5, minY: 4.5, maxY: 90.0 };
+    }
+    const sc = sheetCorners(qCount);
+    const xs = [sc.tl[0], sc.tr[0], sc.br[0], sc.bl[0]];
+    const ys = [sc.tl[1], sc.tr[1], sc.br[1], sc.bl[1]];
+    const padX = 5.5;
+    const padTop = 6.5;
+    const padBot = 5.5;
+    return {
+      minX: Math.max(0, Math.min(...xs) - padX),
+      maxX: Math.min(210, Math.max(...xs) + padX),
+      minY: Math.max(0, Math.min(...ys) - padTop),
+      maxY: Math.min(297, Math.max(...ys) + padBot)
+    };
+  }
+
   /* ---- Kağıt Dışını Kırpma (Perspektif Düzeltme) & Doğru/Yanlış Görsel İşaretleme ---- */
-  function warpPaperSnapshot(snap, pr, formType) {
+  function warpPaperSnapshot(snap, pr, formType, qCount = n) {
     const paperW = formType === 'm' ? 105 : 210;
     const paperH = formType === 'm' ? 90 : 297;
     const pxPerMm = formType === 'm' ? 6 : 4.2; // Tam sayfa: 882x1247 px, Mini: 630x540 px
@@ -635,12 +710,20 @@
     const outImg = outCtx.createImageData(outW, outH);
     const dst = outImg.data;
 
+    const boundsMm = getCornerBoundsMm(formType, qCount);
     const invScale = 1 / pxPerMm;
     for (let dy = 0; dy < outH; dy++) {
       const mmY = dy * invScale;
       let dstOff = dy * outW * 4;
       for (let dx = 0; dx < outW; dx++, dstOff += 4) {
         const mmX = dx * invScale;
+        if (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY) {
+          dst[dstOff] = 255;
+          dst[dstOff + 1] = 255;
+          dst[dstOff + 2] = 255;
+          dst[dstOff + 3] = 255;
+          continue;
+        }
         const [sx, sy] = pr(mmX, mmY);
         const ix = sx | 0;
         const iy = sy | 0;
@@ -676,6 +759,7 @@
       }
     }
     outCtx.putImageData(outImg, 0, 0);
+    enhanceResultCanvas(outCanvas, boundsMm, pxPerMm);
     return { canvas: outCanvas, pxPerMm, paperW, paperH };
   }
 
@@ -685,16 +769,12 @@
     const optCount = item.O || O;
 
     if (item.snap && item.pr && item.L) {
-      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType);
+      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType, item.n);
       const ctx = c.getContext('2d');
       const rad = Math.max(5, item.L.r * pxPerMm * 1.08);
 
-      // Kağıdın dış kenar sınırını ve 4 köşe hizalama karesini belirgin karelerle çiz
+      // 4 köşe hizalama karesini belirgin karelerle çiz
       ctx.save();
-      ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
-      ctx.strokeStyle = '#1d4ed8';
-      ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
-
       const scItem = sheetCorners(item.n);
       const corners = formType === 'm'
         ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
@@ -1092,21 +1172,16 @@
     const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
     const scale = Math.hypot(c - a, d - b) / 10;
 
+    // En dıştaki birleştirici yeşil çizgiler kaldırıldı; yalnızca büyütülmüş köşe kareleri çiziliyor
     if (r.P && r.P.length === 4) {
+      const sqHalf = 30; // 20x20 -> 60x60 (3 kat büyütülmüş kare)
       cx.save();
-      cx.lineWidth = Math.max(2.5, scale * 0.45);
-      cx.strokeStyle = allAligned ? 'rgba(34, 197, 94, 0.92)' : 'rgba(250, 204, 21, 0.85)';
-      cx.beginPath();
-      cx.moveTo(r.P[0].x, r.P[0].y);
-      for (let i = 1; i < 4; i++) cx.lineTo(r.P[i].x, r.P[i].y);
-      cx.closePath();
-      cx.stroke();
-
       r.P.forEach(p => {
-        cx.fillStyle = allAligned ? 'rgba(34, 197, 94, 0.25)' : 'rgba(250, 204, 21, 0.22)';
-        cx.fillRect(p.x - 10, p.y - 10, 20, 20);
+        cx.fillStyle = allAligned ? 'rgba(34, 197, 94, 0.22)' : 'rgba(250, 204, 21, 0.18)';
+        cx.fillRect(p.x - sqHalf, p.y - sqHalf, sqHalf * 2, sqHalf * 2);
+        cx.lineWidth = Math.max(2.5, scale * 0.4);
         cx.strokeStyle = allAligned ? '#22c55e' : '#facc15';
-        cx.strokeRect(p.x - 10, p.y - 10, 20, 20);
+        cx.strokeRect(p.x - sqHalf, p.y - sqHalf, sqHalf * 2, sqHalf * 2);
       });
       cx.restore();
     }

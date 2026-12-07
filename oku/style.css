@@ -783,47 +783,48 @@ button.det-btn:hover:not(:disabled) {
 }
 
 .cam-frame.locked {
-  border-color: rgba(34, 197, 94, .85);
+  border-color: rgba(255, 255, 255, .32);
 }
 
 .czone {
   position: absolute;
-  width: 68px;
-  height: 68px;
+  width: 118px;
+  height: 118px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform .15s ease, border-color .15s ease;
+  transition: transform .15s ease;
 }
 
-.czone.tl { top: -2px; left: -2px; border-top: 4px solid rgba(255, 255, 255, .92); border-left: 4px solid rgba(255, 255, 255, .92); border-top-left-radius: 14px; }
-.czone.tr { top: -2px; right: -2px; border-top: 4px solid rgba(255, 255, 255, .92); border-right: 4px solid rgba(255, 255, 255, .92); border-top-right-radius: 14px; }
-.czone.br { bottom: -2px; right: -2px; border-bottom: 4px solid rgba(255, 255, 255, .92); border-right: 4px solid rgba(255, 255, 255, .92); border-bottom-right-radius: 14px; }
-.czone.bl { bottom: -2px; left: -2px; border-bottom: 4px solid rgba(255, 255, 255, .92); border-left: 4px solid rgba(255, 255, 255, .92); border-bottom-left-radius: 14px; }
+.czone.tl { top: 4px; left: 4px; }
+.czone.tr { top: 4px; right: 4px; }
+.czone.br { bottom: 22px; right: 4px; }
+.czone.bl { bottom: 22px; left: 4px; }
 
+/* Küçük yeşil kareler 3 kat büyütüldü (30px -> 90px, sol üst 34px -> 102px) */
 .csq {
-  width: 30px;
-  height: 30px;
-  border: 2px dashed rgba(255, 255, 255, .85);
-  border-radius: 5px;
+  width: 90px;
+  height: 90px;
+  border: 2.5px dashed rgba(255, 255, 255, .88);
+  border-radius: 8px;
   background: rgba(255, 255, 255, .06);
   transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
 
 .czone.tl .csq {
-  width: 34px;
-  height: 34px;
+  width: 102px;
+  height: 102px;
 }
 
 .czone.hit {
-  border-color: #22c55e;
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
 .czone.hit .csq {
   border-style: solid;
+  border-width: 3px;
   border-color: #22c55e;
-  background: rgba(34, 197, 94, .28);
+  background: rgba(34, 197, 94, .26);
 }
 
 .cam-prog-wrap {
