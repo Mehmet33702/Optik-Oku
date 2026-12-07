@@ -1,0 +1,136 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: JDK 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Android SDK ortamini ve lisanslarini hazirla
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Web dosyalarini hazirla ve Android projesini olustur
+        run: |
+          npm install
+          npm run build:web
+          npx cap add android
+          npx cap sync android
+
+      - name: Uygulama ikonlarini olustur (Optik Oku -> mipmap & adaptive icon)
+        run: |
+          python3 -m pip install --quiet pillow
+          RES="android/app/src/main/res"
+          mkdir -p "$RES/values" "$RES/drawable"
+          cp android-extras/values/ic_launcher_background.xml "$RES/values/ic_launcher_background.xml"
+          cp android-extras/drawable/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
+
+          python3 - << 'PYEOF'
+          import os
+          from PIL import Image, ImageDraw
+
+          def make_icon(size):
+              s = size * 4
+              img = Image.new("RGBA", (s, s), (15, 23, 42, 255))
+              d = ImageDraw.Draw(img)
+
+              # Optik form kagidi
+              pad_x = int(s * 0.23)
+              pad_y = int(s * 0.17)
+              rad = max(4, int(s * 0.06))
+              d.rounded_rectangle([pad_x, pad_y, s - pad_x, s - pad_y], radius=rad, fill=(255, 255, 255, 255), outline=(203, 213, 225, 255), width=max(2, int(s * 0.012)))
+
+              # Kose hizalama karesi ve ust cizgi
+              sq = max(4, int(s * 0.055))
+              d.rounded_rectangle([pad_x + int(s * 0.04), pad_y + int(s * 0.04), pad_x + int(s * 0.04) + sq, pad_y + int(s * 0.04) + sq], radius=max(2, sq // 4), fill=(15, 23, 42, 255))
+              bar_x0 = pad_x + int(s * 0.12)
+              bar_y0 = pad_y + int(s * 0.055)
+              d.rounded_rectangle([bar_x0, bar_y0, s - pad_x - int(s * 0.05), bar_y0 + max(3, int(s * 0.032))], radius=max(2, int(s * 0.016)), fill=(203, 213, 225, 255))
+
+              # 3 satir x 4 sik optik baloncuklari
+              cols = [s * 0.34, s * 0.45, s * 0.56, s * 0.67]
+              rows = [s * 0.41, s * 0.53, s * 0.65]
+              r_norm = max(3.0, s * 0.033)
+              r_sel = max(3.6, s * 0.040)
+              marked = {(0, 1): (22, 163, 74, 255), (1, 3): (22, 163, 74, 255), (2, 0): (29, 78, 216, 255)}
+
+              for ri, ry in enumerate(rows):
+                  for ci, cx in enumerate(cols):
+                      if (ri, ci) in marked:
+                          col = marked[(ri, ci)]
+                          d.ellipse([cx - r_sel, ry - r_sel, cx + r_sel, ry + r_sel], fill=col)
+                      else:
+                          d.ellipse([cx - r_norm, ry - r_norm, cx + r_norm, ry + r_norm], outline=(148, 163, 184, 255), width=max(2, int(s * 0.01)))
+
+              # Yesil optik tarama cizgisi
+              beam_y = int(s * 0.58)
+              d.rectangle([int(s * 0.14), beam_y - max(2, int(s * 0.008)), int(s * 0.86), beam_y + max(2, int(s * 0.008))], fill=(34, 197, 94, 255))
+
+              return img.resize((size, size), Image.Resampling.LANCZOS)
+
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          res_root = "android/app/src/main/res"
+          for density, sz in sizes.items():
+              out_dir = os.path.join(res_root, f"mipmap-{density}")
+              os.makedirs(out_dir, exist_ok=True)
+              icon = make_icon(sz)
+              icon.save(os.path.join(out_dir, "ic_launcher.png"))
+              icon.save(os.path.join(out_dir, "ic_launcher_round.png"))
+          PYEOF
+
+      - name: Kamera izinlerini ve guvenli MainActivity ayarlarini uygula
+        run: |
+          cp android-extras/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          rm -rf android/app/src/main/java/tr
+          PKG_DIR="android/app/src/main/java/io/github/mehmet33702/optikoku"
+          mkdir -p "$PKG_DIR"
+          cp android-extras/MainActivity.java "$PKG_DIR/MainActivity.java"
+
+      - name: Print kutuphanesini kontrol et
+        run: |
+          if ! grep -q "androidx.print:print" android/app/build.gradle; then
+            sed -i '/dependencies {/a\    implementation "androidx.print:print:1.1.0"' android/app/build.gradle
+          fi
+
+      - name: APK derle ve adlandir
+        working-directory: android
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Optik-Oku-v1.38.0.apk
+
+      - name: APK'yi yukle (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Optik-Oku-v1.38.0-Android-APK
+          path: "android/app/build/outputs/apk/debug/Optik-Oku-v1.38.0.apk"
+          retention-days: 30
