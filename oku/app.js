@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.29.0';
+  const APP_VERSION = '1.32.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -488,47 +488,103 @@
       }
     }
 
-    const k = Math.max(8, Math.round(Math.max(W, H) / 14));
-    for (let y = 0; y < H; y++) {
-      const y0 = y > k ? y - k : 0, y1 = y + k + 1 < H ? y + k + 1 : H;
-      const r0 = y0 * w1, r1 = y1 * w1, rowOff = y * W, dy = y1 - y0;
-      for (let x = 0; x < W; x++) {
-        const x0 = x > k ? x - k : 0, x1 = x + k + 1 < W ? x + k + 1 : W;
-        const m = (S[r1 + x1] - S[r0 + x1] - S[r1 + x0] + S[r0 + x0]) / ((x1 - x0) * dy);
-        if (g[rowOff + x] < m * .72) bin[rowOff + x] = 1;
+    const k = Math.max(10, Math.round(Math.max(W, H) / 11));
+    const minArea = Math.max(14, Math.round(N * 0.000028));
+    const lim = Math.max(W, H) * .22;
+
+    function detectMarkers(threshFactor) {
+      bin.fill(0, 0, N);
+      for (let y = 0; y < H; y++) {
+        const y0 = y > k ? y - k : 0, y1 = y + k + 1 < H ? y + k + 1 : H;
+        const r0 = y0 * w1, r1 = y1 * w1, rowOff = y * W, dy = y1 - y0;
+        for (let x = 0; x < W; x++) {
+          const x0 = x > k ? x - k : 0, x1 = x + k + 1 < W ? x + k + 1 : W;
+          const m = (S[r1 + x1] - S[r0 + x1] - S[r1 + x0] + S[r0 + x0]) / ((x1 - x0) * dy);
+          if (g[rowOff + x] < m * threshFactor) bin[rowOff + x] = 1;
+        }
       }
+
+      const C = [];
+      for (let i = 0; i < N; i++) if (bin[i] === 1) {
+        let sp = 0, a = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+        stk[sp++] = i; bin[i] = 2;
+        while (sp) {
+          const p = stk[--sp], x = p % W, y = (p / W) | 0;
+          a++; sx += x; sy += y;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (x > 0 && bin[p - 1] === 1) { bin[p - 1] = 2; stk[sp++] = p - 1; }
+          if (x < W - 1 && bin[p + 1] === 1) { bin[p + 1] = 2; stk[sp++] = p + 1; }
+          if (y > 0 && bin[p - W] === 1) { bin[p - W] = 2; stk[sp++] = p - W; }
+          if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
+        }
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1, aspect = bw / bh;
+        // Hafif perspektif eğikliği ve düşük ışık gölgelerine karşı toleranslı kare filtresi
+        if (a >= minArea && aspect > .56 && aspect < 1.78 && a / (bw * bh) > .52 && Math.max(bw, bh) < lim) {
+          C.push({ a, x: sx / a, y: sy / a, bw, bh });
+        }
+      }
+
+      C.sort((p, q) => q.a - p.a);
+      // Arka plandaki gürültüye rağmen 4 köşe karesini yakalamak için en büyük 16 adayı değerlendir
+      const topC = C.slice(0, 16);
+      if (topC.length < 4) return null;
+
+      const G = geo(qCount);
+      let bestQuad = null, bestErr = Infinity;
+      const len = topC.length;
+      for (let i0 = 0; i0 < len - 3; i0++) {
+        for (let i1 = i0 + 1; i1 < len - 2; i1++) {
+          for (let i2 = i1 + 1; i2 < len - 1; i2++) {
+            for (let i3 = i2 + 1; i3 < len; i3++) {
+              const cand = [topC[i0], topC[i1], topC[i2], topC[i3]];
+              // Sol üst kare diğer 3 kareden daha büyük olmalı
+              if (cand[0].a < 1.10 * cand[1].a || cand[3].a < .28 * cand[1].a) continue;
+              if (cand[3].a < .38 * cand[2].a) continue;
+
+              const big = cand[0];
+              const cx = (cand[0].x + cand[1].x + cand[2].x + cand[3].x) * .25;
+              const cy = (cand[0].y + cand[1].y + cand[2].y + cand[3].y) * .25;
+              const ordered = cand.slice().sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
+              const o = ordered.indexOf(big);
+              const P = [0, 1, 2, 3].map(idx => ordered[(o + idx) % 4]);
+
+              const wTop = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y);
+              const wBot = Math.hypot(P[3].x - P[2].x, P[3].y - P[2].y);
+              const hLeft = Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
+              const hRight = Math.hypot(P[1].x - P[2].x, P[1].y - P[2].y);
+              if (wTop < W * 0.22 || hLeft < H * 0.22) continue;
+
+              const ar1 = wTop / Math.max(1, hLeft);
+              const ar2 = wBot / Math.max(1, hRight);
+              if (ar1 < G.a[0] * 0.80 || ar1 > G.a[1] * 1.20) continue;
+              if (ar2 < G.a[0] * 0.80 || ar2 > G.a[1] * 1.20) continue;
+
+              const widthDiff = Math.abs(wTop - wBot) / Math.max(wTop, wBot);
+              const heightDiff = Math.abs(hLeft - hRight) / Math.max(hLeft, hRight);
+              if (widthDiff > 0.35 || heightDiff > 0.35) continue;
+
+              const idealAr = (G.a[0] + G.a[1]) * 0.5;
+              const err = Math.abs(ar1 - idealAr) + widthDiff + heightDiff - (cand[0].a / N) * 12;
+              if (err < bestErr) {
+                bestErr = err;
+                bestQuad = P;
+              }
+            }
+          }
+        }
+      }
+      return bestQuad;
     }
 
-    const C = [], lim = Math.max(W, H) * .2, minArea = Math.max(16, Math.round(N * 0.000035));
-    for (let i = 0; i < N; i++) if (bin[i] === 1) {
-      let sp = 0, a = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
-      stk[sp++] = i; bin[i] = 2;
-      while (sp) {
-        const p = stk[--sp], x = p % W, y = (p / W) | 0;
-        a++; sx += x; sy += y;
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        if (x > 0 && bin[p - 1] === 1) { bin[p - 1] = 2; stk[sp++] = p - 1; }
-        if (x < W - 1 && bin[p + 1] === 1) { bin[p + 1] = 2; stk[sp++] = p + 1; }
-        if (y > 0 && bin[p - W] === 1) { bin[p - W] = 2; stk[sp++] = p - W; }
-        if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
-      }
-      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, aspect = bw / bh;
-      if (a >= minArea && aspect > .64 && aspect < 1.56 && a / (bw * bh) > .60 && Math.max(bw, bh) < lim) {
-        C.push({ a, x: sx / a, y: sy / a });
-      }
+    // Önce standart eşik, bulunamazsa düşük ışık/gölge ve yüksek parlaklık eşikleriyle dene
+    const thresholds = fastPreview ? [.74, .82, .88, .66] : [.74, .80, .86, .90, .66];
+    let P = null;
+    for (const tf of thresholds) {
+      P = detectMarkers(tf);
+      if (P) break;
     }
-
-    C.sort((p, q) => q.a - p.a);
-    const M = C.slice(0, 4);
-    if (M.length < 4) return fail('Köşe kareleri bulunamadı · kağıdı tam hizalayın');
-    if (M[0].a < 1.25 * M[1].a || M[3].a < .42 * M[1].a) return fail('Köşe kareleri net değil · ışığı artırın');
-
-    const big = M[0], cx = (M[0].x + M[1].x + M[2].x + M[3].x) * .25, cy = (M[0].y + M[1].y + M[2].y + M[3].y) * .25;
-    M.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
-    const o = M.indexOf(big), P = [0, 1, 2, 3].map(i => M[(o + i) % 4]);
-    const ar = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) / Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
+    if (!P) return fail('Köşe kareleri bulunamadı · kağıdı tam hizalayın');
     const G = geo(qCount);
-    if (ar < G.a[0] || ar > G.a[1]) return fail('Sayfanın tamamı kadraja sığmıyor');
 
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
     const step = fastPreview ? 0.5 : 0.35;
@@ -548,22 +604,23 @@
 
     const bubDarkness = (a, b, r, rowBg) => {
       const ringSamples = [
-        disc(a - r * 1.35, b, r * 0.28),
-        disc(a + r * 1.35, b, r * 0.28),
-        disc(a, b - r * 1.15, r * 0.28),
-        disc(a, b + r * 1.15, r * 0.28)
+        disc(a - r * 1.38, b, r * 0.28),
+        disc(a + r * 1.38, b, r * 0.28),
+        disc(a, b - r * 1.18, r * 0.28),
+        disc(a, b + r * 1.18, r * 0.28)
       ].filter(v => v > 15);
       const localBg = ringSamples.length
-        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
+        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.62 + rowBg * 0.38
         : rowBg;
-      const refBg = Math.max(localBg, 25);
-      const jit = Math.min(0.65, r * 0.22);
+      const refBg = Math.max(localBg, 28);
+      const jit = Math.min(0.75, r * 0.26);
       const offsets = fastPreview
-        ? [[0, 0], [-jit, 0], [jit, 0]]
-        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]];
+        ? [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]]
+        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.7, -jit * 0.7], [jit * 0.7, jit * 0.7]];
       let best = 0;
       for (const [dx, dy] of offsets) {
-        const val = disc(a + dx, b + dy, r * 0.54);
+        // Sadece baloncuğun iç çekirdeğini (r * 0.48) örnekle; kenar çizgisini dahil etme
+        const val = disc(a + dx, b + dy, r * 0.48);
         const dark = Math.max(0, 1 - val / refBg);
         if (dark > best) best = dark;
       }
@@ -598,11 +655,12 @@
 
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
-      const minDark = fastPreview ? .30 : .27;
-      const minContrast = fastPreview ? .11 : .095;
+      // Hafif kurşun kalem karalamalarını yakalarken boş baloncuk harf gürültüsünü filtrele
+      const minDark = fastPreview ? .25 : .22;
+      const minContrast = fastPreview ? .095 : .082;
 
       if (mx < minDark || contrast < minContrast) ans[i] = '';
-      else if (mx >= .40 && second >= .30 && (mx - second) < .065) ans[i] = '*';
+      else if (mx >= .36 && second >= .27 && (mx - second) < .06) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -616,59 +674,97 @@
     return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
   }
 
-  /* ---- Çekim Sonrası Netleştirme ve Okunabilirlik İyileştirme ---- */
+  /* ---- Evrak Tarayıcı Modu: Perspektif Düzeltme + Bulanıklık Giderme + Siyah-Beyaz Dönüşüm ---- */
   function enhanceResultCanvas(canvas, boundsMm = null, pxPerMm = 4.2) {
     const w = canvas.width, h = canvas.height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const imgData = ctx.getImageData(0, 0, w, h);
     const src = imgData.data;
+    const total = w * h;
 
-    // 1. Yumuşak bulanıklaştırma (3x3 kutu filtresi) ile Unsharp Mask hazırlığı
-    const blur = new Float32Array(w * h * 3);
+    // 1. Renkli görüntüyü gri tonlamaya çevir ve integral görüntü ile yerel kağıt zeminini (aydınlatma farkını) hesapla
+    const gray = new Float32Array(total);
+    const w1 = w + 1;
+    const integ = new Float64Array(w1 * (h + 1));
+
+    for (let y = 0, spRow = w1; y < h; y++, spRow += w1) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        const p = idx << 2;
+        const lum = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2];
+        gray[idx] = lum;
+        rowSum += lum;
+        integ[spRow + x + 1] = integ[spRow - w1 + x + 1] + rowSum;
+      }
+    }
+
+    // 2. Bulanıklık giderme (Unsharp Mask / 3x3 keskinleştirme çekirdeği)
+    const sharpGray = new Float32Array(total);
+    const sharpAmount = 1.85;
     for (let y = 0; y < h; y++) {
       const y0 = y > 0 ? y - 1 : 0;
       const y1 = y + 1 < h ? y + 1 : h - 1;
       for (let x = 0; x < w; x++) {
         const x0 = x > 0 ? x - 1 : 0;
         const x1 = x + 1 < w ? x + 1 : w - 1;
-        let rS = 0, gS = 0, bS = 0, nC = 0;
+        let sum = 0, cnt = 0;
         for (let yy = y0; yy <= y1; yy++) {
+          const rOff = yy * w;
           for (let xx = x0; xx <= x1; xx++) {
-            const p = (yy * w + xx) * 4;
-            rS += src[p]; gS += src[p + 1]; bS += src[p + 2]; nC++;
+            sum += gray[rOff + xx];
+            cnt++;
           }
         }
-        const o = (y * w + x) * 3;
-        blur[o] = rS / nC; blur[o + 1] = gS / nC; blur[o + 2] = bS / nC;
+        const idx = y * w + x;
+        const mean = sum / cnt;
+        sharpGray[idx] = gray[idx] + sharpAmount * (gray[idx] - mean);
       }
     }
 
-    // 2. Keskinleştirme (Unsharp Mask) + okunabilirlik için hafif kontrast/parlaklık dengesi
-    const sharpAmount = 1.65;
-    const contrast = 1.14;
-    const brightness = 5;
+    // 3. Evrak tarayıcı siyah-beyaz / yüksek kontrastlı zemin beyazlatma dönüşümü
+    const win = Math.max(18, Math.round(Math.min(w, h) * 0.045));
     for (let y = 0; y < h; y++) {
       const mmY = y / pxPerMm;
+      const y0 = y > win ? y - win : 0;
+      const y1 = y + win + 1 < h ? y + win + 1 : h;
+      const r0 = y0 * w1, r1 = y1 * w1, dy = y1 - y0;
+
       for (let x = 0; x < w; x++) {
         const mmX = x / pxPerMm;
-        const p = (y * w + x) * 4;
+        const idx = y * w + x;
+        const p = idx << 2;
 
-        // Karelerin dışındaki alanları temiz beyaz yap
+        // Köşe karelerinin dışını bembeyaz kırp
         if (boundsMm && (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY)) {
           src[p] = 255; src[p + 1] = 255; src[p + 2] = 255; src[p + 3] = 255;
           continue;
         }
 
-        const o = (y * w + x) * 3;
-        for (let c = 0; c < 3; c++) {
-          const orig = src[p + c];
-          const unsharp = orig + sharpAmount * (orig - blur[o + c]);
-          const adj = (unsharp - 128) * contrast + 128 + brightness;
-          src[p + c] = adj < 0 ? 0 : adj > 255 ? 255 : adj;
+        const x0 = x > win ? x - win : 0;
+        const x1 = x + win + 1 < w ? x + win + 1 : w;
+        const localBg = (integ[r1 + x1] - integ[r0 + x1] - integ[r1 + x0] + integ[r0 + x0]) / ((x1 - x0) * dy);
+
+        // Yerel kağıt zeminine göre normalize et: gölgeli kağıdı temiz beyaza, kurşun kalem ve çizgileri net siyaha çek
+        const norm = (sharpGray[idx] / Math.max(40, localBg)) * 255;
+        let bw;
+        if (norm >= 224) {
+          bw = 255; // Kağıt zemini tamamen beyaz
+        } else if (norm <= 135) {
+          bw = Math.max(0, norm * 0.45); // Koyu yazılar, çerçeveler ve işaretli baloncuklar net siyah
+        } else {
+          // Yumuşak geçiş (anti-aliased siyah-beyaz tarama tonlaması)
+          bw = ((norm - 135) / (224 - 135)) * 255;
         }
+
+        const v = bw < 0 ? 0 : bw > 255 ? 255 : Math.round(bw);
+        src[p] = v;
+        src[p + 1] = v;
+        src[p + 2] = v;
         src[p + 3] = 255;
       }
     }
+
     ctx.putImageData(imgData, 0, 0);
     return canvas;
   }
@@ -1022,17 +1118,21 @@
     const offX = cvRect.left + (cvRect.width - r.W * scale) * 0.5;
     const offY = cvRect.top + (cvRect.height - r.H * scale) * 0.5;
 
-    const padX = frRect.width * 0.20;
-    const padY = frRect.height * 0.16;
+    const zoneW = Math.min(172, Math.max(116, frRect.width * 0.36));
+    const zoneH = Math.min(172, Math.max(116, frRect.height * 0.24));
+    const topOff = frRect.top + frRect.height * 0.06;
+    const botOff = frRect.bottom - frRect.height * 0.10;
+    const leftOff = frRect.left + frRect.width * 0.04;
+    const rightOff = frRect.right - frRect.width * 0.04;
     const targets = [
-      [frRect.left + padX * 0.5, frRect.top + padY * 0.5],
-      [frRect.right - padX * 0.5, frRect.top + padY * 0.5],
-      [frRect.right - padX * 0.5, frRect.bottom - padY * 0.5],
-      [frRect.left + padX * 0.5, frRect.bottom - padY * 0.5]
+      [leftOff + zoneW * 0.5, topOff + zoneH * 0.5],
+      [rightOff - zoneW * 0.5, topOff + zoneH * 0.5],
+      [rightOff - zoneW * 0.5, botOff - zoneH * 0.5],
+      [leftOff + zoneW * 0.5, botOff - zoneH * 0.5]
     ];
 
-    const tolX = Math.max(54, frRect.width * 0.25);
-    const tolY = Math.max(54, frRect.height * 0.22);
+    const tolX = Math.max(92, zoneW * 0.75);
+    const tolY = Math.max(92, zoneH * 0.75);
 
     const hits = r.P.map((pt, idx) => {
       const sx = offX + pt.x * scale;
@@ -1101,7 +1201,7 @@
       bestResult: null,
       bestSharpness: -1,
       stableCount: 0,
-      requiredStable: 5,
+      requiredStable: 4,
       prevCorners: null,
       timer: null,
       track,
@@ -1115,7 +1215,7 @@
     torchBtn.textContent = '🔦 Işık';
 
     updateCornerHud([false, false, false, false], 0);
-    $('#ct').textContent = 'Kağıdın 4 köşesini ekrandaki karelere denk getirin…';
+    $('#ct').textContent = 'Kağıdın 4 köşesini yeşil tolerans kutularına getirin…';
     $('#cam').hidden = false;
     camLoop();
   }
@@ -1172,16 +1272,16 @@
     const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
     const scale = Math.hypot(c - a, d - b) / 10;
 
-    // En dıştaki birleştirici yeşil çizgiler kaldırıldı; yalnızca büyütülmüş köşe kareleri çiziliyor
+    // Alttaki sarı kutular kaldırıldı; sadece kağıdın üzerindeki 4 küçük köşe karesi yeşil ile işaretlenir
     if (r.P && r.P.length === 4) {
-      const sqHalf = 30; // 20x20 -> 60x60 (3 kat büyütülmüş kare)
       cx.save();
-      r.P.forEach(p => {
-        cx.fillStyle = allAligned ? 'rgba(34, 197, 94, 0.22)' : 'rgba(250, 204, 21, 0.18)';
-        cx.fillRect(p.x - sqHalf, p.y - sqHalf, sqHalf * 2, sqHalf * 2);
+      r.P.forEach((p, idx) => {
+        const half = Math.max(12, Math.round((idx === 0 ? 5.6 : 4.4) * scale));
+        cx.fillStyle = 'rgba(34, 197, 94, 0.28)';
+        cx.fillRect(p.x - half, p.y - half, half * 2, half * 2);
         cx.lineWidth = Math.max(2.5, scale * 0.4);
-        cx.strokeStyle = allAligned ? '#22c55e' : '#facc15';
-        cx.strokeRect(p.x - sqHalf, p.y - sqHalf, sqHalf * 2, sqHalf * 2);
+        cx.strokeStyle = '#22c55e';
+        cx.strokeRect(p.x - half, p.y - half, half * 2, half * 2);
       });
       cx.restore();
     }
@@ -1222,7 +1322,7 @@
         if (!align.allAligned) {
           resetAutoBurst();
           updateCornerHud(align.hits, 0);
-          $('#ct').textContent = `Köşeleri ekrandaki hedef karelere getirin (${align.count}/4)`;
+          $('#ct').textContent = `4 köşeyi yeşil kutuların içine getirin (${align.count}/4)`;
         } else {
           let jitter = 0;
           if (cam.prevCorners && cam.prevCorners.length === 4) {
@@ -1251,7 +1351,7 @@
             const ratio = cam.stableCount / cam.requiredStable;
             updateCornerHud(align.hits, ratio);
             const marked = r.a.filter(Boolean).length;
-            $('#ct').textContent = `En net görüntü seçiliyor… (${marked}/${n} işaret)`;
+            $('#ct').textContent = `Taranıyor ve netleştiriliyor… (${marked}/${n} işaret)`;
 
             if (cam.stableCount >= cam.requiredStable && cam.bestResult) {
               triggerAutoCapture(cam.bestResult);

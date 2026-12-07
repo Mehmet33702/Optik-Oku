@@ -765,8 +765,8 @@ button.det-btn:hover:not(:disabled) {
 
 .cam-frame {
   position: relative;
-  width: min(86vw, 460px);
-  height: min(74dvh, 660px);
+  width: min(92vw, 480px);
+  height: min(78dvh, 700px);
   aspect-ratio: 210 / 297;
   max-width: 100%;
   max-height: 100%;
@@ -778,42 +778,46 @@ button.det-btn:hover:not(:disabled) {
 
 .cam-frame.mini {
   aspect-ratio: 105 / 90;
-  width: min(88vw, 440px);
+  width: min(92vw, 460px);
   height: auto;
 }
 
 .cam-frame.locked {
-  border-color: rgba(255, 255, 255, .32);
+  border-color: rgba(34, 197, 94, .65);
 }
 
+/* Geniş köşe yakalama kutuları (kağıdı rahat hizalama alanı) */
 .czone {
   position: absolute;
-  width: 118px;
-  height: 118px;
+  width: 36%;
+  height: 24%;
+  min-width: 116px;
+  min-height: 116px;
+  max-width: 172px;
+  max-height: 172px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: transform .15s ease;
 }
 
-.czone.tl { top: 4px; left: 4px; }
-.czone.tr { top: 4px; right: 4px; }
-.czone.br { bottom: 22px; right: 4px; }
-.czone.bl { bottom: 22px; left: 4px; }
+.czone.tl { top: 6%; left: 4%; }
+.czone.tr { top: 6%; right: 4%; }
+.czone.br { bottom: 10%; right: 4%; }
+.czone.bl { bottom: 10%; left: 4%; }
 
-/* Küçük yeşil kareler 3 kat büyütüldü (30px -> 90px, sol üst 34px -> 102px) */
 .csq {
-  width: 90px;
-  height: 90px;
-  border: 2.5px dashed rgba(255, 255, 255, .88);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .06);
+  width: 100%;
+  height: 100%;
+  border: 2.5px dashed rgba(34, 197, 94, .82);
+  border-radius: 12px;
+  background: rgba(34, 197, 94, .08);
   transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
 
 .czone.tl .csq {
-  width: 102px;
-  height: 102px;
+  width: 100%;
+  height: 100%;
 }
 
 .czone.hit {
@@ -824,7 +828,7 @@ button.det-btn:hover:not(:disabled) {
   border-style: solid;
   border-width: 3px;
   border-color: #22c55e;
-  background: rgba(34, 197, 94, .26);
+  background: rgba(34, 197, 94, .28);
 }
 
 .cam-prog-wrap {
@@ -1026,9 +1030,10 @@ button.det-btn:hover:not(:disabled) {
 }
 
 .mb .sheet-annotate canvas {
-  max-height: 460px;
-  width: auto;
+  width: 100%;
   max-width: 100%;
+  max-height: 540px;
+  height: auto;
   object-fit: contain;
 }
 
