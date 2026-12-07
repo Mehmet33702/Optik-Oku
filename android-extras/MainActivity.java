@@ -1,4 +1,4 @@
-package tr.gov.optikoku.app;
+package io.github.mehmet33702.optikoku;
 
 import android.Manifest;
 import android.app.Activity;
@@ -220,9 +220,42 @@ public class MainActivity extends BridgeActivity {
         return base;
     }
 
+    private boolean isTrustedLocalOrigin(WebView webView) {
+        if (webView == null) return false;
+        final String[] urlHolder = new String[1];
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            urlHolder[0] = webView.getUrl();
+        } else {
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    urlHolder[0] = webView.getUrl();
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        String u = urlHolder[0];
+        if (u == null) return false;
+        Uri parsed = Uri.parse(u);
+        String scheme = parsed.getScheme();
+        String host = parsed.getHost();
+        return "https".equalsIgnoreCase(scheme)
+                && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host));
+    }
+
     public class NativeDownloader {
         @JavascriptInterface
         public void printImage(String base64Data, String jobName) {
+            if (!isTrustedLocalOrigin(getBridge().getWebView())) {
+                return;
+            }
             try {
                 if (base64Data == null || base64Data.isEmpty() || base64Data.length() > MAX_BASE64_LEN) {
                     throw new IllegalArgumentException("Geçersiz yazdırma verisi");
@@ -258,6 +291,9 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void saveBase64File(String base64Data, String fileName, String mimeType) {
+            if (!isTrustedLocalOrigin(getBridge().getWebView())) {
+                return;
+            }
             try {
                 if (base64Data == null || base64Data.isEmpty() || base64Data.length() > MAX_BASE64_LEN) {
                     throw new IllegalArgumentException("Geçersiz veya çok büyük dosya verisi");
@@ -268,7 +304,7 @@ public class MainActivity extends BridgeActivity {
                 }
                 String cleanName = (fileName != null ? fileName : "dosya")
                         .replaceAll("[^a-zA-Z0-9._-]", "_")
-                        .replaceAll("^\.+", "");
+                        .replaceAll("^\\.+", "");
                 if (cleanName.isEmpty() || cleanName.length() > 100) {
                     cleanName = "optik-oku-cikti";
                 }
