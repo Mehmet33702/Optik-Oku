@@ -1289,7 +1289,7 @@
       bestResult: null,
       bestSharpness: -1,
       stableCount: 0,
-      requiredStable: 4,
+      requiredStable: 1,
       prevCorners: null,
       timer: null,
       track,
@@ -1428,16 +1428,16 @@
           }
           cam.prevCorners = r.P.map(pt => ({ x: pt.x, y: pt.y }));
 
-          const maxJitter = Math.max(14, r.W * 0.018);
+          const maxJitter = Math.max(24, r.W * 0.035);
           if (jitter > maxJitter) {
             cam.stableCount = 0;
             cam.bestSharpness = -1;
             cam.bestResult = null;
-            updateCornerHud(align.hits, 0.15);
+            updateCornerHud(align.hits, 0.25);
             $('#ct').textContent = 'Köşeler hizalandı · sabit tutun…';
           } else {
             const sharpness = computeFrameSharpness(v, v.videoWidth, v.videoHeight);
-            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 2800, n, false);
+            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1750, n, false);
             if (hiRes.ok && sharpness >= cam.bestSharpness) {
               cam.bestSharpness = sharpness;
               cam.bestResult = hiRes;
@@ -1445,8 +1445,8 @@
             cam.stableCount++;
             const ratio = cam.stableCount / cam.requiredStable;
             updateCornerHud(align.hits, ratio);
-            const marked = r.a.filter(Boolean).length;
-            $('#ct').textContent = `Taranıyor ve netleştiriliyor… (${marked}/${n} işaret)`;
+            const marked = (hiRes.ok ? hiRes.a : r.a).filter(Boolean).length;
+            $('#ct').textContent = `Okunuyor… (${marked}/${n} işaret)`;
 
             if (cam.stableCount >= cam.requiredStable && cam.bestResult) {
               triggerAutoCapture(cam.bestResult);
@@ -1462,7 +1462,7 @@
       }
     }
 
-    cam.timer = setTimeout(camLoop, 110);
+    cam.timer = setTimeout(camLoop, 60);
   }
 
   function triggerAutoCapture(bestResult) {
