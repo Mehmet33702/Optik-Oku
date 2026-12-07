@@ -22,7 +22,7 @@ jobs:
           node-version: "20"
 
       - name: JDK 17 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -47,13 +47,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Uygulama ikonlarini olustur (Optik Oku -> mipmap & adaptive icon)
+      - name: Uygulama ikonlarini olustur (Optik Oku -> mipmap)
         run: |
           python3 -m pip install --quiet pillow
           RES="android/app/src/main/res"
-          mkdir -p "$RES/values" "$RES/drawable"
-          cp android-extras/values/ic_launcher_background.xml "$RES/values/ic_launcher_background.xml"
-          cp android-extras/drawable/ic_launcher_foreground.xml "$RES/drawable/ic_launcher_foreground.xml"
+          rm -rf "$RES/mipmap-anydpi-v26" "$RES/mipmap-v26"
 
           python3 - << 'PYEOF'
           import os
@@ -64,20 +62,20 @@ jobs:
               img = Image.new("RGBA", (s, s), (15, 23, 42, 255))
               d = ImageDraw.Draw(img)
 
-              # Optik form kagidi
+              # Optik form kağıdı
               pad_x = int(s * 0.23)
               pad_y = int(s * 0.17)
               rad = max(4, int(s * 0.06))
               d.rounded_rectangle([pad_x, pad_y, s - pad_x, s - pad_y], radius=rad, fill=(255, 255, 255, 255), outline=(203, 213, 225, 255), width=max(2, int(s * 0.012)))
 
-              # Kose hizalama karesi ve ust cizgi
+              # Köşe hizalama karesi ve üst çizgi
               sq = max(4, int(s * 0.055))
               d.rounded_rectangle([pad_x + int(s * 0.04), pad_y + int(s * 0.04), pad_x + int(s * 0.04) + sq, pad_y + int(s * 0.04) + sq], radius=max(2, sq // 4), fill=(15, 23, 42, 255))
               bar_x0 = pad_x + int(s * 0.12)
               bar_y0 = pad_y + int(s * 0.055)
               d.rounded_rectangle([bar_x0, bar_y0, s - pad_x - int(s * 0.05), bar_y0 + max(3, int(s * 0.032))], radius=max(2, int(s * 0.016)), fill=(203, 213, 225, 255))
 
-              # 3 satir x 4 sik optik baloncuklari
+              # 3 satır x 4 şık optik baloncukları
               cols = [s * 0.34, s * 0.45, s * 0.56, s * 0.67]
               rows = [s * 0.41, s * 0.53, s * 0.65]
               r_norm = max(3.0, s * 0.033)
@@ -92,7 +90,7 @@ jobs:
                       else:
                           d.ellipse([cx - r_norm, ry - r_norm, cx + r_norm, ry + r_norm], outline=(148, 163, 184, 255), width=max(2, int(s * 0.01)))
 
-              # Yesil optik tarama cizgisi
+              # Yeşil optik tarama çizgisi
               beam_y = int(s * 0.58)
               d.rectangle([int(s * 0.14), beam_y - max(2, int(s * 0.008)), int(s * 0.86), beam_y + max(2, int(s * 0.008))], fill=(34, 197, 94, 255))
 
@@ -106,6 +104,7 @@ jobs:
               icon = make_icon(sz)
               icon.save(os.path.join(out_dir, "ic_launcher.png"))
               icon.save(os.path.join(out_dir, "ic_launcher_round.png"))
+              icon.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
           PYEOF
 
       - name: Kamera izinlerini ve guvenli MainActivity ayarlarini uygula
