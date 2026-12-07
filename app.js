@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.9.0';
+  const APP_VERSION = '1.26.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -176,9 +176,25 @@
   };
 
   /* ---- Form Yerleşimi (mm) ---- */
-  const geo = () => T === 'm'
-    ? { mk: [[6.5, 6.5], [99, 6.5], [99, 84.5], [6.5, 84.5]], a: [.85, 1.55] }
-    : { mk: [[12, 12], [198, 12], [198, 285], [12, 285]], a: [.45, .95] };
+  const sheetCorners = qCount => {
+    const L = lay(qCount);
+    const [a0] = L.p(0, 0);
+    const [aLast] = L.p(qCount - 1, 0);
+    const leftEdge = a0 - 9;
+    const rightEdge = aLast + (O - 1) * L.sp + L.r + 3;
+    return {
+      tl: [+(leftEdge + 4.5).toFixed(2), 29.5],
+      tr: [+(rightEdge - 3.4).toFixed(2), 29.5],
+      br: [+(rightEdge - 3.4).toFixed(2), 282.5],
+      bl: [+(leftEdge + 3.4).toFixed(2), 282.5]
+    };
+  };
+
+  const geo = (qCount = n) => {
+    if (T === 'm') return { mk: [[9, 9], [97.5, 9], [97.5, 86.5], [9, 86.5]], a: [.85, 1.55] };
+    const sc = sheetCorners(qCount);
+    return { mk: [sc.tl, sc.tr, sc.br, sc.bl], a: [.42, .95] };
+  };
 
   function lay(qCount) {
     if (T === 'm') {
@@ -210,8 +226,9 @@
       ex = (a, b, p, r = 2.6) => { bub(a, b, r); if (p) st(a, b, p.map(([u, v]) => [u * r / 2.6, v * r / 2.6])); },
       G = '#d9d9d9';
 
-    sq(12, 12, 12); sq(198, 12, 8); sq(198, 285, 8); sq(12, 285, 8);
-    const L = lay(qCount), q = Q.slice(0, O), y0 = L.y0, eg = I.ex ? 6 : 2.5, hb0 = y0 - 7 - (21 + 8 + eg + 16 + 3), hb = Math.min(hb0, 49);
+    const sc = sheetCorners(qCount);
+    sq(sc.tl[0], sc.tl[1], 9); sq(sc.tr[0], sc.tr[1], 6.8); sq(sc.br[0], sc.br[1], 6.8); sq(sc.bl[0], sc.bl[1], 6.8);
+    const L = lay(qCount), q = Q.slice(0, O), y0 = L.y0, eg = I.ex ? 6 : 2.5, hb0 = y0 - 7 - (26 + 8 + eg + 16 + 3), hb = Math.min(hb0, 49);
 
     if (!I.hide) {
       const hl = [];
@@ -221,9 +238,9 @@
         if (m) hl.push('T.C.', m[1]);
         else if (t) hl.push(t);
       });
-      hl.slice(0, 4).forEach((t, i, a) => tx(t, 105, 9.5 + i * (a.length > 3 ? 3.6 : 4.4), i ? 3.8 : 4.2, 'center', 1));
-      let cy = 21;
-      box(20, cy, 170, 8, G); tx('SINAV CEVAP KAĞIDI', 105, cy + 5.8, 5, 'center', 1); cy += 8;
+      hl.slice(0, 4).forEach((t, i, a) => tx(t, 105, 14.5 + i * (a.length > 3 ? 3.5 : 4.1), i ? 3.8 : 4.2, 'center', 1));
+      let cy = 26;
+      tx('SINAV CEVAP KAĞIDI', 105, cy + 5.8, 5, 'center', 1); cy += 8;
       if (I.ex) tx(I.ex, 105, cy + 4.2, 3.6, 'center', 1);
       cy += eg;
       box(20, cy, 170, 16); box(156, cy, 34, 16);
@@ -234,13 +251,13 @@
         v ? tx(v, 61, y, 3.2) : ln(61, y + .6, 152, 1);
       });
       cy += 19;
-      const by = cy, bt = by + 7, sh = (hb - 7) / 3, fh = (hb - 7) / 4;
+      const by = cy, bt = by + 7, sh = (hb - 7) / 3, adayFields = ['T.C. KİMLİK NO', 'ADI SOYADI', 'ÜNVANI', 'GÖREV YERİ', 'İMZA'], fh = (hb - 7) / adayFields.length;
       box(20, by, 34, 7, G); box(20, by, 34, hb); tx('SINAV SONUCU', 37, by + 4.9, 3.2, 'center', 1);
       ['DOĞRU', 'YANLIŞ', 'PUAN'].forEach((t, i) => { box(20, bt + i * sh, 34, sh); tx(t, 37, bt + i * sh + 4.2, 3.2, 'center', 1); });
       box(57, by, 111, 7, G); box(57, by, 111, hb); tx('ADAY BİLGİLERİ', 112.5, by + 4.9, 3.4, 'center', 1);
-      ['T.C. KİMLİK NO', 'ADI SOYADI', 'ÜNVANI', 'İMZA'].forEach((t, i) => {
-        const y = bt + fh * (i + 1) - 1.6;
-        tx(t, 60, y, 3.2, 'left', 1); tx(':', 90, y, 3.2); ln(93, y + .6, 165, 1);
+      adayFields.forEach((t, i) => {
+        const y = bt + fh * (i + 1) - 1.3;
+        tx(t, 60, y, 3.1, 'left', 1); tx(':', 90, y, 3.1); ln(93, y + .55, 165, 1);
       });
       box(171, by, 19, 7, G); box(171, by, 19, hb); tx('ÖRNEK', 180.5, by + 3, 2.6, 'center', 1); tx('KODLAMA', 180.5, by + 5.9, 2.6, 'center', 1);
       const ac = hb - 7, dd = Math.min(11, ac * .3), pp = Math.min(6.4, (ac - dd - 1.5) / 4), rr = Math.min(2.4, pp * .38), y1 = bt + dd + .5 + pp / 2;
@@ -268,7 +285,7 @@
         x.fillStyle = '#000'; bub(u, w, L.r); x.fillStyle = '#7b7b7b'; x.fillText(q[j], u, w + L.r * .4);
       }
     }
-    x.fillStyle = '#000'; tx('Optik Oku v' + APP_VERSION + ' · A4 gerçek boyut (%100)', 105, 291.5, 2.6, 'center');
+    x.fillStyle = '#000'; tx('Optik Oku v' + APP_VERSION + ' · A4 gerçek boyut (%100)', 105, 292.5, 2.6, 'center');
     return c;
   }
 
@@ -282,7 +299,7 @@
     const sq = (a, b, s) => x.fillRect(a - s / 2, b - s / 2, s, s),
       bub = (a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke(); },
       tx = (t, a, b, z, al, bd) => { x.textAlign = al || 'left'; x.font = (bd ? 'bold ' : '') + z + 'px sans-serif'; x.fillText(t, a, b); };
-    sq(6.5, 6.5, 9.5); sq(99, 6.5, 6.5); sq(99, 84.5, 6.5); sq(6.5, 84.5, 6.5);
+    sq(9, 9, 7.5); sq(97.5, 9, 5.5); sq(97.5, 86.5, 5.5); sq(9, 86.5, 5.5);
     tx('Ad Soyad:', 13, 7.6, 3.2, 'left', 1); x.beginPath(); x.moveTo(38, 8.2); x.lineTo(92, 8.2); x.stroke();
     tx('T.C. Kimlik No:', 13, 15, 2.9, 'left', 1); for (let i = 0; i < 11; i++) x.strokeRect(38 + i * 4.6, 10.8, 4.6, 5.4);
     tx('İmza:', 13, 23.2, 3.2, 'left', 1); x.strokeRect(38, 17.8, 50.6, 7.6);
@@ -504,7 +521,7 @@
     M.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
     const o = M.indexOf(big), P = [0, 1, 2, 3].map(i => M[(o + i) % 4]);
     const ar = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) / Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
-    const G = geo();
+    const G = geo(qCount);
     if (ar < G.a[0] || ar > G.a[1]) return fail('Sayfanın tamamı kadraja sığmıyor');
 
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
@@ -666,9 +683,10 @@
       ctx.strokeStyle = '#1d4ed8';
       ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
 
+      const scItem = sheetCorners(item.n);
       const corners = formType === 'm'
-        ? [[6.5, 6.5, 11], [99, 6.5, 8.5], [99, 84.5, 8.5], [6.5, 84.5, 8.5]]
-        : [[12, 12, 14], [198, 12, 10.5], [198, 285, 10.5], [12, 285, 10.5]];
+        ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
+        : [[scItem.tl[0], scItem.tl[1], 10.5], [scItem.tr[0], scItem.tr[1], 8.2], [scItem.br[0], scItem.br[1], 8.2], [scItem.bl[0], scItem.bl[1], 8.2]];
 
       corners.forEach(([mx, my, sz]) => {
         const half = (sz * pxPerMm) / 2;
@@ -763,57 +781,8 @@
     return formType === 'm' ? miniSheet(6) : sheet(item.n, 6);
   }
 
-  let _activePicker = null;
-  function closeQuickPicker() {
-    if (_activePicker) {
-      _activePicker.remove();
-      _activePicker = null;
-    }
-  }
-  document.addEventListener('click', closeQuickPicker);
-
-  function showQuickOptionPicker(anchorEl, qIdx, currentVal, opts, onSelect) {
-    closeQuickPicker();
-    const pop = el('div', { className: 'opt-pop', role: 'dialog', 'aria-label': `${qIdx + 1}. soru şık seçimi` });
-    pop.onclick = e => e.stopPropagation();
-
-    const title = el('span', { className: 'opt-pop-lbl', text: `${qIdx + 1}. Soru:` });
-    pop.append(title);
-
-    const choices = [...opts, ''];
-    for (const ch of choices) {
-      const label = ch || 'Boş';
-      const isAct = currentVal === ch;
-      const b = el('button', {
-        type: 'button',
-        className: 'opt-pop-btn' + (isAct ? ' act' : '') + (!ch ? ' clr' : ''),
-        text: label
-      });
-      b.onclick = () => {
-        closeQuickPicker();
-        onSelect(ch);
-      };
-      pop.append(b);
-    }
-
-    document.body.append(pop);
-    _activePicker = pop;
-
-    const rect = anchorEl.getBoundingClientRect();
-    const popRect = pop.getBoundingClientRect();
-    let left = rect.left + rect.width / 2 - popRect.width / 2;
-    left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, left));
-    let top = rect.top - popRect.height - 8;
-    if (top < 8) top = Math.min(window.innerHeight - popRect.height - 8, rect.bottom + 8);
-    pop.style.left = `${left}px`;
-    pop.style.top = `${top}px`;
-  }
-
-  let _sheetFilter = 'all';
-
-  function buildAnswerSheetGrid(answers, totalQ, optCount, keyArr, onChangeQ, filterMode = 'all') {
-    const opts = Q.slice(0, optCount);
-    const colsCount = totalQ <= 20 ? 2 : (totalQ <= 50 ? 3 : 4);
+  function buildAnswerSheetGrid(answers, totalQ, optCount, keyArr) {
+    const colsCount = Math.min(6, totalQ);
     const colSize = Math.ceil(totalQ / colsCount);
 
     const grid = el('div', {
@@ -834,11 +803,6 @@
         const userAns = answers[q] || '';
         const keyAns = (keyArr && keyArr[q]) || '';
         const isDouble = userAns === '*';
-        const isWrong = Boolean(userAns && !isDouble && keyAns && userAns !== keyAns);
-        const isEmpty = !userAns;
-
-        if (filterMode === 'err' && !(isDouble || isWrong)) continue;
-        if (filterMode === 'empty' && !isEmpty) continue;
 
         let cls = 'opt-ans-pill';
         let displayAns = userAns || '–';
@@ -852,24 +816,17 @@
           else cls += ' no';
         } else if (keyAns) {
           cls += ' empty-key';
-          displayAns = `– (${keyAns})`;
+          displayAns = keyAns;
         }
 
-        const pill = el('button', {
-          type: 'button',
+        const pill = el('div', {
           className: cls,
           title: keyAns && userAns && userAns !== keyAns
-            ? `${q + 1}. soru · Okunan: ${userAns} (Doğru: ${keyAns})`
-            : `${q + 1}. soru`
+            ? `${q + 1}-  ${userAns} (Doğru: ${keyAns})`
+            : `${q + 1}-  ${displayAns}`
         }, [
-          el('span', { className: 'opt-qnum', text: `${q + 1}.` }),
-          el('span', { className: 'opt-ans-val', text: displayAns })
+          el('span', { className: 'opt-ans-val', text: `${q + 1}-  ${displayAns}` })
         ]);
-
-        pill.onclick = (ev) => {
-          ev.stopPropagation();
-          showQuickOptionPicker(pill, q, userAns, opts, nextVal => onChangeQ(q, nextVal));
-        };
 
         colEl.append(pill);
       }
@@ -879,10 +836,41 @@
       }
     }
 
-    if (!grid.childElementCount) {
-      grid.append(el('div', { className: 'opt-empty-note', text: 'Bu filtreye uyan soru bulunmuyor.' }));
-    }
     return grid;
+  }
+
+  function createCollapsibleAnswersSection(answers, totalQ, optCount, keyArr, initialOpen = false) {
+    let isOpen = Boolean(initialOpen);
+    const sheetGrid = buildAnswerSheetGrid(answers, totalQ, optCount, keyArr);
+    sheetGrid.hidden = !isOpen;
+
+    const arrowBtn = el('button', {
+      type: 'button',
+      className: 'ans-tog-btn' + (isOpen ? ' open' : ''),
+      'aria-expanded': String(isOpen),
+      'aria-label': 'Okunan cevapları aç veya kapat',
+      title: isOpen ? 'Gizle' : 'Göster',
+      text: '▼'
+    });
+
+    const head = el('div', { className: 'ans-tog-head' }, [
+      el('span', { className: 'ans-tog-title', text: 'Okunan cevaplar ve karşılaştırma sonuçları:' }),
+      arrowBtn
+    ]);
+
+    const toggle = (ev) => {
+      ev?.stopPropagation();
+      isOpen = !isOpen;
+      sheetGrid.hidden = !isOpen;
+      arrowBtn.classList.toggle('open', isOpen);
+      arrowBtn.setAttribute('aria-expanded', String(isOpen));
+      arrowBtn.title = isOpen ? 'Gizle' : 'Göster';
+    };
+
+    head.onclick = toggle;
+    arrowBtn.onclick = toggle;
+
+    return el('div', { className: 'res-right ans-collapse' }, [head, sheetGrid]);
   }
 
   function createAnnotatedBlock(item) {
@@ -1092,20 +1080,14 @@
     ]);
 
     const optCount = pend.O || O;
-    const sheetGrid = buildAnswerSheetGrid(pend.a, pend.n, optCount, k, (qIdx, nextLetter) => {
-      pend.a[qIdx] = nextLetter;
-      showRes();
-    }, _sheetFilter);
+    const ansSection = createCollapsibleAnswersSection(pend.a, pend.n, optCount, k, false);
 
     const split = el('div', { className: 'res-split' }, [
       el('div', { className: 'res-left' }, [createAnnotatedBlock(pend)]),
-      el('div', { className: 'res-right' }, [
-        el('p', { className: 'm', text: 'Baloncuklara dokunarak hatalı okumayı düzeltebilirsiniz:' }),
-        sheetGrid
-      ])
+      ansSection
     ]);
 
-    const btnNext = el('button', { type: 'button', className: 'p', text: 'Kaydet ve Yeni Kağıt Oku' });
+    const btnNext = el('button', { type: 'button', className: 'p', text: 'Yeni Kağıt Oku' });
     btnNext.onclick = () => {
       saveRes();
       rm.hidden = true;
@@ -1116,7 +1098,7 @@
       msg('Kaydedildi · toplam ' + res.length);
     };
 
-    const btnList = el('button', { type: 'button', text: 'Kaydet ve Listeyi Gör' });
+    const btnList = el('button', { type: 'button', className: 'sec-save', text: 'Listeye Dön' });
     btnList.onclick = () => {
       saveRes();
       closeCam();
@@ -1133,7 +1115,21 @@
       }
     };
 
+    const btnCamClose = el('button', { type: 'button', text: 'Kapat' });
+    btnCamClose.onclick = () => {
+      closeCam();
+    };
+
     const topBar = el('div', { className: 'res-top-bar' }, [big, stats]);
+
+    const actRow = el('div', { className: 'modal-act-grid' }, [
+      el('div', { className: 'modal-act-pair' }, [btnNext, btnList]),
+      el('div', { className: 'modal-act-pair' }, [btnDrop, btnCamClose])
+    ]);
+    const actNote = el('p', {
+      className: 'm modal-act-note',
+      text: 'Yeni Kağıt Oku ve Listeye Dön sonucu kaydeder; Vazgeç kayıt yapmadan okumaya döner, Kapat ise kayıt yapmadan kamerayı kapatır.'
+    });
 
     const box = el('div', { className: 'mb' }, [
       el('h2', { text: 'Kağıt Okundu' }),
@@ -1141,7 +1137,8 @@
       topBar,
       g.t ? null : el('div', { className: 'warn', text: 'Cevap anahtarı boş; puanlama için önce Cevap Anahtarı sekmesini doldurun.' }),
       split,
-      el('div', { className: 'row' }, [btnNext, btnList, btnDrop])
+      actRow,
+      actNote
     ]);
 
     rm.append(box);
@@ -1240,7 +1237,7 @@
           return b;
         });
         col.append(el('div', { className: 'k-item' + (rowIndexInCol % 2 ? ' alt' : '') }, [
-          el('b', { text: String(i + 1) }),
+          el('b', { text: `${i + 1}-` }),
           el('div', { className: 'k-opts' }, btns)
         ]));
       }
@@ -1286,7 +1283,7 @@
       const inp = el('input', { value: r.name, maxlength: '60', 'aria-label': 'Öğrenci adı' });
       inp.oninput = () => { r.name = cleanText(inp.value, 60); };
 
-      const btnTog = el('button', { type: 'button', text: r.o ? 'Gizle' : 'Detay' });
+      const btnTog = el('button', { type: 'button', className: 'det-btn' + (r.o ? ' open' : ''), text: r.o ? 'Gizle' : 'Detay' });
       btnTog.onclick = () => { r.o = !r.o; renderRes(); };
 
       const btnDel = el('button', { type: 'button', className: 'dng', text: 'Sil' });
@@ -1307,16 +1304,10 @@
 
       if (r.o) {
         const optCount = r.O || O;
-        const sheetGrid = buildAnswerSheetGrid(r.a, r.a.length, optCount, k, (qIdx, nextLetter) => {
-          r.a[qIdx] = nextLetter;
-          renderRes();
-        }, _sheetFilter);
+        const ansSection = createCollapsibleAnswersSection(r.a, r.a.length, optCount, k, false);
         const split = el('div', { className: 'res-split' }, [
           el('div', { className: 'res-left' }, [createAnnotatedBlock(r)]),
-          el('div', { className: 'res-right' }, [
-            el('span', { className: 'm', text: 'Baloncuklara dokunarak hatalı okumayı düzeltebilirsiniz:' }),
-            sheetGrid
-          ])
+          ansSection
         ]);
         card.append(split);
       }
@@ -1414,15 +1405,6 @@
     });
     try { localStorage.removeItem('omri'); } catch (_) {}
     saveState();
-    document.querySelectorAll('.flt-btn').forEach(btn => {
-    btn.onclick = () => {
-      _sheetFilter = btn.dataset.flt || 'all';
-      document.querySelectorAll('.flt-btn').forEach(b => b.classList.toggle('on', b === btn));
-      renderRes();
-      if (!$('#rm').hidden && pend) showRes();
-    };
-  });
-
   renderForm();
     msg('Form bilgileri temizlendi');
   };
