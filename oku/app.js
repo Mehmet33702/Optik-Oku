@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.32.0';
+  const APP_VERSION = '1.33.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -602,32 +602,52 @@
       return c ? t / c : 255;
     };
 
-    const bubDarkness = (a, b, r, rowBg) => {
+    const bubMetrics = (a, b, r, rowBg) => {
       const ringSamples = [
-        disc(a - r * 1.38, b, r * 0.28),
-        disc(a + r * 1.38, b, r * 0.28),
-        disc(a, b - r * 1.18, r * 0.28),
-        disc(a, b + r * 1.18, r * 0.28)
+        disc(a - r * 1.35, b, r * 0.28),
+        disc(a + r * 1.35, b, r * 0.28),
+        disc(a, b - r * 1.15, r * 0.28),
+        disc(a, b + r * 1.15, r * 0.28)
       ].filter(v => v > 15);
       const localBg = ringSamples.length
-        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.62 + rowBg * 0.38
+        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
         : rowBg;
       const refBg = Math.max(localBg, 28);
-      const jit = Math.min(0.75, r * 0.26);
+      const jit = Math.min(0.85, r * 0.30);
       const offsets = fastPreview
         ? [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]]
-        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.7, -jit * 0.7], [jit * 0.7, jit * 0.7]];
-      let best = 0;
-      for (const [dx, dy] of offsets) {
-        // Sadece baloncuğun iç çekirdeğini (r * 0.48) örnekle; kenar çizgisini dahil etme
-        const val = disc(a + dx, b + dy, r * 0.48);
-        const dark = Math.max(0, 1 - val / refBg);
-        if (dark > best) best = dark;
+        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.7, -jit * 0.7], [jit * 0.7, jit * 0.7], [jit * 0.7, -jit * 0.7], [-jit * 0.7, jit * 0.7]];
+
+      let bestDark = 0;
+      let coreSum = 0, coreCnt = 0, darkCorePts = 0;
+      const coreR = r * 0.56;
+      const gridStep = fastPreview ? 0.55 : 0.35;
+      for (let iy = -1; iy <= 1.001; iy += gridStep) {
+        for (let ix = -1; ix <= 1.001; ix += gridStep) {
+          if (ix * ix + iy * iy <= 1) {
+            const [u, v] = pr(a + ix * coreR, b + iy * coreR);
+            if (u >= 0 && v >= 0 && u < W && v < H) {
+              const lum = g[(v | 0) * W + (u | 0)];
+              coreSum += lum;
+              coreCnt++;
+              if (lum < refBg * 0.84) darkCorePts++;
+            }
+          }
+        }
       }
-      return best;
+      const avgCoreLum = coreCnt ? coreSum / coreCnt : refBg;
+      const fillRatio = coreCnt ? darkCorePts / coreCnt : 0;
+      bestDark = Math.max(0, 1 - avgCoreLum / refBg);
+
+      for (const [dx, dy] of offsets) {
+        const val = disc(a + dx, b + dy, r * 0.45);
+        const d = Math.max(0, 1 - val / refBg);
+        if (d > bestDark) bestDark = d;
+      }
+      return { dark: bestDark, fillRatio };
     };
 
-    const L = lay(qCount), ans = new Array(qCount), scores = new Array(O);
+    const L = lay(qCount), ans = new Array(qCount), scores = new Array(O), fills = new Array(O);
     for (let i = 0; i < qCount; i++) {
       let pa = 0, pc = 0;
       for (let j = 0; j < O; j++) {
@@ -641,26 +661,29 @@
       let mx = 0, second = 0, sumAll = 0, mxIdx = 0;
       for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
-        const d = bubDarkness(a, b, L.r, pa);
-        scores[j] = d;
-        sumAll += d;
-        if (d > mx) {
+        const m = bubMetrics(a, b, L.r, pa);
+        scores[j] = m.dark;
+        fills[j] = m.fillRatio;
+        sumAll += m.dark;
+        if (m.dark > mx) {
           second = mx;
-          mx = d;
+          mx = m.dark;
           mxIdx = j;
-        } else if (d > second) {
-          second = d;
+        } else if (m.dark > second) {
+          second = m.dark;
         }
       }
 
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
-      // Hafif kurşun kalem karalamalarını yakalarken boş baloncuk harf gürültüsünü filtrele
-      const minDark = fastPreview ? .25 : .22;
-      const minContrast = fastPreview ? .095 : .082;
+      const mxFill = fills[mxIdx] || 0;
+      // Silik/az net kurşun kalem karalamalarını yakalarken boş baloncukları dışla
+      const minDark = fastPreview ? .16 : .14;
+      const minContrast = fastPreview ? .058 : .048;
+      const clearlyShaded = mx >= (fastPreview ? .13 : .115) && contrast >= (fastPreview ? .075 : .065) && mxFill >= 0.25;
 
-      if (mx < minDark || contrast < minContrast) ans[i] = '';
-      else if (mx >= .36 && second >= .27 && (mx - second) < .06) ans[i] = '*';
+      if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
+      else if (mx >= .34 && second >= .25 && (mx - second) < .065) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -701,7 +724,7 @@
 
     // 2. Bulanıklık giderme (Unsharp Mask / 3x3 keskinleştirme çekirdeği)
     const sharpGray = new Float32Array(total);
-    const sharpAmount = 1.85;
+    const sharpAmount = 2.25;
     for (let y = 0; y < h; y++) {
       const y0 = y > 0 ? y - 1 : 0;
       const y1 = y + 1 < h ? y + 1 : h - 1;
@@ -1272,16 +1295,23 @@
     const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
     const scale = Math.hypot(c - a, d - b) / 10;
 
-    // Alttaki sarı kutular kaldırıldı; sadece kağıdın üzerindeki 4 küçük köşe karesi yeşil ile işaretlenir
+    // Kağıt üzerindeki 4 köşeyi L şeklinde çizgilerle vurgula (kutu/dolgu yok)
     if (r.P && r.P.length === 4) {
+      const cxCenter = (r.P[0].x + r.P[1].x + r.P[2].x + r.P[3].x) * 0.25;
+      const cyCenter = (r.P[0].y + r.P[1].y + r.P[2].y + r.P[3].y) * 0.25;
       cx.save();
+      cx.lineCap = 'round';
+      cx.lineWidth = Math.max(3, scale * 0.52);
+      cx.strokeStyle = '#22c55e';
       r.P.forEach((p, idx) => {
-        const half = Math.max(12, Math.round((idx === 0 ? 5.6 : 4.4) * scale));
-        cx.fillStyle = 'rgba(34, 197, 94, 0.28)';
-        cx.fillRect(p.x - half, p.y - half, half * 2, half * 2);
-        cx.lineWidth = Math.max(2.5, scale * 0.4);
-        cx.strokeStyle = '#22c55e';
-        cx.strokeRect(p.x - half, p.y - half, half * 2, half * 2);
+        const arm = Math.max(14, Math.round((idx === 0 ? 6.8 : 5.4) * scale));
+        const dx = p.x >= cxCenter ? 1 : -1;
+        const dy = p.y >= cyCenter ? 1 : -1;
+        cx.beginPath();
+        cx.moveTo(p.x - dx * arm, p.y);
+        cx.lineTo(p.x, p.y);
+        cx.lineTo(p.x, p.y - dy * arm);
+        cx.stroke();
       });
       cx.restore();
     }
@@ -1342,7 +1372,7 @@
             $('#ct').textContent = 'Köşeler hizalandı · sabit tutun…';
           } else {
             const sharpness = computeFrameSharpness(v, v.videoWidth, v.videoHeight);
-            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1800, n, false);
+            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 2400, n, false);
             if (hiRes.ok && sharpness >= cam.bestSharpness) {
               cam.bestSharpness = sharpness;
               cam.bestResult = hiRes;
