@@ -721,14 +721,14 @@
 
   function getCornerBoundsMm(formType, qCount) {
     if (formType === 'm') {
-      return { minX: 5.5, maxX: 100.5, minY: 5.5, maxY: 89.5 };
+      return { minX: 6.2, maxX: 100.3, minY: 6.2, maxY: 89.3 };
     }
     const sc = sheetCorners(qCount);
     const xs = [sc.tl[0], sc.tr[0], sc.br[0], sc.bl[0]];
     const ys = [sc.tl[1], sc.tr[1], sc.br[1], sc.bl[1]];
-    const padX = 3.5;
-    const padTop = 5.5;
-    const padBot = 4.0;
+    const padX = 2.0;
+    const padTop = 3.5;
+    const padBot = 2.5;
     return {
       minX: Math.max(0, Math.min(...xs) - padX),
       maxX: Math.min(210, Math.max(...xs) + padX),
@@ -792,10 +792,10 @@
       for (let dx = 0; dx < outW; dx++, dstOff += 4) {
         const mmX = dx * invScale;
         if (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY) {
-          dst[dstOff] = 0;
-          dst[dstOff + 1] = 0;
-          dst[dstOff + 2] = 0;
-          dst[dstOff + 3] = 0;
+          dst[dstOff] = 255;
+          dst[dstOff + 1] = 255;
+          dst[dstOff + 2] = 255;
+          dst[dstOff + 3] = 255;
           continue;
         }
         const [sx, sy] = pr(mmX, mmY);
@@ -825,16 +825,24 @@
           dst[dstOff + 2] = srcData[p + 2];
           dst[dstOff + 3] = 255;
         } else {
-          dst[dstOff] = 0;
-          dst[dstOff + 1] = 0;
-          dst[dstOff + 2] = 0;
-          dst[dstOff + 3] = 0;
+          dst[dstOff] = 255;
+          dst[dstOff + 1] = 255;
+          dst[dstOff + 2] = 255;
+          dst[dstOff + 3] = 255;
         }
       }
     }
     outCtx.putImageData(outImg, 0, 0);
-    sharpenCanvas(outCanvas, 0.45);
-    return { canvas: outCanvas, pxPerMm, paperW, paperH };
+    const cropX = Math.max(0, Math.floor(boundsMm.minX * pxPerMm));
+    const cropY = Math.max(0, Math.floor(boundsMm.minY * pxPerMm));
+    const cropW = Math.max(1, Math.min(outW - cropX, Math.ceil((boundsMm.maxX - boundsMm.minX) * pxPerMm)));
+    const cropH = Math.max(1, Math.min(outH - cropY, Math.ceil((boundsMm.maxY - boundsMm.minY) * pxPerMm)));
+    const cropped = document.createElement('canvas');
+    cropped.width = cropW;
+    cropped.height = cropH;
+    cropped.getContext('2d').drawImage(outCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+    sharpenCanvas(cropped, 0.45);
+    return { canvas: cropped, pxPerMm: pxPerMm, paperW: (boundsMm.maxX - boundsMm.minX), paperH: (boundsMm.maxY - boundsMm.minY), offsetX: boundsMm.minX, offsetY: boundsMm.minY };
   }
 
   function buildAnnotatedSheet(item) {
@@ -843,7 +851,7 @@
     const optCount = item.O || O;
 
     if (item.snap && item.pr && item.L) {
-      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType, item.n);
+      const { canvas: c, pxPerMm, offsetX = 0, offsetY = 0 } = warpPaperSnapshot(item.snap, item.pr, formType, item.n);
       const ctx = c.getContext('2d');
       const rad = Math.max(5, item.L.r * pxPerMm * 1.08);
 
@@ -856,8 +864,8 @@
 
       corners.forEach(([mx, my, sz]) => {
         const half = (sz * pxPerMm) / 2;
-        const cxp = mx * pxPerMm;
-        const cyp = my * pxPerMm;
+        const cxp = (mx - offsetX) * pxPerMm;
+        const cyp = (my - offsetY) * pxPerMm;
         ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
         ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
         ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
@@ -876,7 +884,7 @@
         if (userAns === '*') {
           for (let j = 0; j < optCount; j++) {
             const [mmX, mmY] = item.L.p(i, j);
-            const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+            const ux = (mmX - offsetX) * pxPerMm, uy = (mmY - offsetY) * pxPerMm;
             ctx.lineWidth = Math.max(2.2, pxPerMm * 0.55);
             ctx.strokeStyle = '#dc2626';
             ctx.beginPath();
@@ -885,7 +893,7 @@
           }
         } else if (userIdx >= 0 && userIdx < optCount) {
           const [mmX, mmY] = item.L.p(i, userIdx);
-          const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+          const ux = (mmX - offsetX) * pxPerMm, uy = (mmY - offsetY) * pxPerMm;
           const hasKey = keyIdx >= 0 && keyIdx < optCount;
           const isCorrect = hasKey && userAns === keyAns;
 
@@ -929,7 +937,7 @@
 
         if (keyIdx >= 0 && keyIdx < optCount && userAns !== keyAns) {
           const [kmmX, kmmY] = item.L.p(i, keyIdx);
-          const kx = kmmX * pxPerMm, ky = kmmY * pxPerMm;
+          const kx = (kmmX - offsetX) * pxPerMm, ky = (kmmY - offsetY) * pxPerMm;
           ctx.save();
           ctx.lineWidth = Math.max(2.4, pxPerMm * 0.6);
           ctx.strokeStyle = '#2563eb';
@@ -1043,7 +1051,7 @@
     const formType = meta.T || T;
     const optCount = meta.O || O;
     const totalQ = meta.n || n;
-    const { canvas: c, pxPerMm } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ);
+    const { canvas: c, pxPerMm, offsetX: kOffX = 0, offsetY: kOffY = 0 } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ);
     const ctx = c.getContext('2d');
     const rad = Math.max(5, meta.L.r * pxPerMm * 1.08);
 
@@ -1055,8 +1063,8 @@
 
     corners.forEach(([mx, my, sz]) => {
       const half = (sz * pxPerMm) / 2;
-      const cxp = mx * pxPerMm;
-      const cyp = my * pxPerMm;
+      const cxp = (mx - kOffX) * pxPerMm;
+      const cyp = (my - kOffY) * pxPerMm;
       ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
       ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
       ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
@@ -1070,7 +1078,7 @@
       const idx = Q.indexOf(ans);
       if (idx >= 0 && idx < optCount) {
         const [mmX, mmY] = meta.L.p(i, idx);
-        const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+        const ux = (mmX - kOffX) * pxPerMm, uy = (mmY - kOffY) * pxPerMm;
         ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
         ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
         ctx.strokeStyle = '#15803d';
