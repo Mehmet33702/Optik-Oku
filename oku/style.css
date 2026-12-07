@@ -967,14 +967,14 @@ button.det-btn:hover:not(:disabled) {
 }
 
 .sheet-annotate {
-  background: var(--bg);
+  background: var(--c);
   border: 1px solid var(--l);
   border-radius: 10px;
-  padding: 2px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 6px;
 }
 
 .sheet-annotate canvas {
@@ -983,7 +983,7 @@ button.det-btn:hover:not(:disabled) {
   height: auto;
   border-radius: 6px;
   border: 1px solid var(--l);
-  background: #fff;
+  background: var(--c2);
   display: block;
 }
 

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.33.0';
+  const APP_VERSION = '1.38.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -32,7 +32,7 @@
   };
 
   let n = 100, O = 5, P = 60, T = 'f', cur, stream, fcb, pend, cam = null, resetArmed = false;
-  let I = Object.create(null), keys = Object.create(null), res = [], theme = 'auto';
+  let I = Object.create(null), keys = Object.create(null), keyMeta = Object.create(null), res = [], theme = 'auto';
 
   /* ---- Girdi & Nesne Temizleme Yardımcıları ---- */
   function cleanText(val, maxLen = 80, allowNewline = false) {
@@ -677,7 +677,6 @@
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
       const mxFill = fills[mxIdx] || 0;
-      // Silik/az net kurşun kalem karalamalarını yakalarken boş baloncukları dışla
       const minDark = fastPreview ? .16 : .14;
       const minContrast = fastPreview ? .058 : .048;
       const clearlyShaded = mx >= (fastPreview ? .13 : .115) && contrast >= (fastPreview ? .075 : .065) && mxFill >= 0.25;
@@ -697,98 +696,8 @@
     return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
   }
 
-  /* ---- Evrak Tarayıcı Modu: Perspektif Düzeltme + Bulanıklık Giderme + Siyah-Beyaz Dönüşüm ---- */
-  function enhanceResultCanvas(canvas, boundsMm = null, pxPerMm = 4.2) {
-    const w = canvas.width, h = canvas.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const src = imgData.data;
-    const total = w * h;
-
-    // 1. Renkli görüntüyü gri tonlamaya çevir ve integral görüntü ile yerel kağıt zeminini (aydınlatma farkını) hesapla
-    const gray = new Float32Array(total);
-    const w1 = w + 1;
-    const integ = new Float64Array(w1 * (h + 1));
-
-    for (let y = 0, spRow = w1; y < h; y++, spRow += w1) {
-      let rowSum = 0;
-      for (let x = 0; x < w; x++) {
-        const idx = y * w + x;
-        const p = idx << 2;
-        const lum = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2];
-        gray[idx] = lum;
-        rowSum += lum;
-        integ[spRow + x + 1] = integ[spRow - w1 + x + 1] + rowSum;
-      }
-    }
-
-    // 2. Bulanıklık giderme (Unsharp Mask / 3x3 keskinleştirme çekirdeği)
-    const sharpGray = new Float32Array(total);
-    const sharpAmount = 2.25;
-    for (let y = 0; y < h; y++) {
-      const y0 = y > 0 ? y - 1 : 0;
-      const y1 = y + 1 < h ? y + 1 : h - 1;
-      for (let x = 0; x < w; x++) {
-        const x0 = x > 0 ? x - 1 : 0;
-        const x1 = x + 1 < w ? x + 1 : w - 1;
-        let sum = 0, cnt = 0;
-        for (let yy = y0; yy <= y1; yy++) {
-          const rOff = yy * w;
-          for (let xx = x0; xx <= x1; xx++) {
-            sum += gray[rOff + xx];
-            cnt++;
-          }
-        }
-        const idx = y * w + x;
-        const mean = sum / cnt;
-        sharpGray[idx] = gray[idx] + sharpAmount * (gray[idx] - mean);
-      }
-    }
-
-    // 3. Evrak tarayıcı siyah-beyaz / yüksek kontrastlı zemin beyazlatma dönüşümü
-    const win = Math.max(18, Math.round(Math.min(w, h) * 0.045));
-    for (let y = 0; y < h; y++) {
-      const mmY = y / pxPerMm;
-      const y0 = y > win ? y - win : 0;
-      const y1 = y + win + 1 < h ? y + win + 1 : h;
-      const r0 = y0 * w1, r1 = y1 * w1, dy = y1 - y0;
-
-      for (let x = 0; x < w; x++) {
-        const mmX = x / pxPerMm;
-        const idx = y * w + x;
-        const p = idx << 2;
-
-        // Köşe karelerinin dışını bembeyaz kırp
-        if (boundsMm && (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY)) {
-          src[p] = 255; src[p + 1] = 255; src[p + 2] = 255; src[p + 3] = 255;
-          continue;
-        }
-
-        const x0 = x > win ? x - win : 0;
-        const x1 = x + win + 1 < w ? x + win + 1 : w;
-        const localBg = (integ[r1 + x1] - integ[r0 + x1] - integ[r1 + x0] + integ[r0 + x0]) / ((x1 - x0) * dy);
-
-        // Yerel kağıt zeminine göre normalize et: gölgeli kağıdı temiz beyaza, kurşun kalem ve çizgileri net siyaha çek
-        const norm = (sharpGray[idx] / Math.max(40, localBg)) * 255;
-        let bw;
-        if (norm >= 224) {
-          bw = 255; // Kağıt zemini tamamen beyaz
-        } else if (norm <= 135) {
-          bw = Math.max(0, norm * 0.45); // Koyu yazılar, çerçeveler ve işaretli baloncuklar net siyah
-        } else {
-          // Yumuşak geçiş (anti-aliased siyah-beyaz tarama tonlaması)
-          bw = ((norm - 135) / (224 - 135)) * 255;
-        }
-
-        const v = bw < 0 ? 0 : bw > 255 ? 255 : Math.round(bw);
-        src[p] = v;
-        src[p + 1] = v;
-        src[p + 2] = v;
-        src[p + 3] = 255;
-      }
-    }
-
-    ctx.putImageData(imgData, 0, 0);
+  /* ---- Doğal / Net Kağıt Görüntüsü (v1.31.0 Kalitesi) ---- */
+  function enhanceResultCanvas(canvas) {
     return canvas;
   }
 
@@ -810,11 +719,39 @@
     };
   }
 
+  function sharpenCanvas(canvas, amount = 0.45) {
+    const w = canvas.width, h = canvas.height;
+    if (w < 8 || h < 8 || amount <= 0) return;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const copy = new Uint8ClampedArray(d);
+    const rowStride = w * 4;
+    for (let y = 1; y < h - 1; y++) {
+      const yOff = y * rowStride;
+      for (let x = 1; x < w - 1; x++) {
+        const p = yOff + x * 4;
+        for (let c = 0; c < 3; c++) {
+          const center = copy[p + c];
+          const blur = (
+            copy[p - rowStride + c] +
+            copy[p + rowStride + c] +
+            copy[p - 4 + c] +
+            copy[p + 4 + c]
+          ) * 0.25;
+          const v = center + (center - blur) * amount;
+          d[p + c] = v < 0 ? 0 : (v > 255 ? 255 : v);
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
   /* ---- Kağıt Dışını Kırpma (Perspektif Düzeltme) & Doğru/Yanlış Görsel İşaretleme ---- */
   function warpPaperSnapshot(snap, pr, formType, qCount = n) {
     const paperW = formType === 'm' ? 105 : 210;
     const paperH = formType === 'm' ? 90 : 297;
-    const pxPerMm = formType === 'm' ? 6 : 4.2; // Tam sayfa: 882x1247 px, Mini: 630x540 px
+    const pxPerMm = formType === 'm' ? 7 : 5;
     const outW = Math.round(paperW * pxPerMm);
     const outH = Math.round(paperH * pxPerMm);
 
@@ -837,10 +774,10 @@
       for (let dx = 0; dx < outW; dx++, dstOff += 4) {
         const mmX = dx * invScale;
         if (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY) {
-          dst[dstOff] = 255;
-          dst[dstOff + 1] = 255;
-          dst[dstOff + 2] = 255;
-          dst[dstOff + 3] = 255;
+          dst[dstOff] = 0;
+          dst[dstOff + 1] = 0;
+          dst[dstOff + 2] = 0;
+          dst[dstOff + 3] = 0;
           continue;
         }
         const [sx, sy] = pr(mmX, mmY);
@@ -870,15 +807,15 @@
           dst[dstOff + 2] = srcData[p + 2];
           dst[dstOff + 3] = 255;
         } else {
-          dst[dstOff] = 255;
-          dst[dstOff + 1] = 255;
-          dst[dstOff + 2] = 255;
-          dst[dstOff + 3] = 255;
+          dst[dstOff] = 0;
+          dst[dstOff + 1] = 0;
+          dst[dstOff + 2] = 0;
+          dst[dstOff + 3] = 0;
         }
       }
     }
     outCtx.putImageData(outImg, 0, 0);
-    enhanceResultCanvas(outCanvas, boundsMm, pxPerMm);
+    sharpenCanvas(outCanvas, 0.45);
     return { canvas: outCanvas, pxPerMm, paperW, paperH };
   }
 
@@ -1082,6 +1019,108 @@
     arrowBtn.onclick = toggle;
 
     return el('div', { className: 'res-right ans-collapse' }, [head, sheetGrid]);
+  }
+
+  function buildKeyAnnotatedSheet(meta, keyArr) {
+    const formType = meta.T || T;
+    const optCount = meta.O || O;
+    const totalQ = meta.n || n;
+    const { canvas: c, pxPerMm } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ);
+    const ctx = c.getContext('2d');
+    const rad = Math.max(5, meta.L.r * pxPerMm * 1.08);
+
+    ctx.save();
+    const scItem = sheetCorners(totalQ);
+    const corners = formType === 'm'
+      ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
+      : [[scItem.tl[0], scItem.tl[1], 10.5], [scItem.tr[0], scItem.tr[1], 8.2], [scItem.br[0], scItem.br[1], 8.2], [scItem.bl[0], scItem.bl[1], 8.2]];
+
+    corners.forEach(([mx, my, sz]) => {
+      const half = (sz * pxPerMm) / 2;
+      const cxp = mx * pxPerMm;
+      const cyp = my * pxPerMm;
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
+      ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
+      ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
+      ctx.strokeStyle = '#2563eb';
+      ctx.strokeRect(cxp - half, cyp - half, half * 2, half * 2);
+    });
+    ctx.restore();
+
+    for (let i = 0; i < totalQ; i++) {
+      const ans = (keyArr && keyArr[i]) || '';
+      const idx = Q.indexOf(ans);
+      if (idx >= 0 && idx < optCount) {
+        const [mmX, mmY] = meta.L.p(i, idx);
+        const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+        ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
+        ctx.strokeStyle = '#15803d';
+        ctx.beginPath();
+        ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(ux - rad * 0.45, uy + rad * 0.05);
+        ctx.lineTo(ux - rad * 0.1, uy + rad * 0.42);
+        ctx.lineTo(ux + rad * 0.5, uy - rad * 0.38);
+        ctx.stroke();
+      }
+    }
+    return c;
+  }
+
+  let keyImgOpen = false;
+
+  function renderKeyPreview() {
+    const host = $('#kpv');
+    if (!host) return;
+    host.replaceChildren();
+    const meta = keyMeta[n];
+    if (!meta || !meta.snap || !meta.pr || !meta.L) return;
+
+    const kArr = key();
+    const wrap = el('div', { className: 'sheet-annotate' });
+    const canvas = buildKeyAnnotatedSheet(meta, kArr);
+    const legend = el('div', { className: 'sheet-legend' }, [
+      el('span', {}, [el('i', { className: 'leg-sq' }), 'Köşe']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-ok' }), 'Cevap anahtarı şıkkı'])
+    ]);
+    wrap.append(canvas, legend);
+
+    const body = el('div', { className: 'acc-body' }, [wrap]);
+    body.hidden = !keyImgOpen;
+
+    const arrow = el('span', { className: 'acc-btn', 'aria-hidden': 'true', text: '▼' });
+    const head = el('div', {
+      className: 'acc-head',
+      role: 'button',
+      tabindex: '0',
+      'aria-expanded': String(keyImgOpen)
+    }, [
+      el('div', { className: 'acc-title' }, [
+        el('h2', { text: 'Okunan Cevap Anahtarı Kağıdı' }),
+        el('p', { className: 'm', text: `${kArr.filter(Boolean).length} / ${n} şık algılandı · Görseli göstermek veya gizlemek için dokunun` })
+      ]),
+      arrow
+    ]);
+
+    const toggleKeyImg = () => {
+      keyImgOpen = !keyImgOpen;
+      body.hidden = !keyImgOpen;
+      head.setAttribute('aria-expanded', String(keyImgOpen));
+    };
+    head.onclick = toggleKeyImg;
+    head.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleKeyImg();
+      }
+    };
+
+    const card = el('div', { className: 'panel acc-panel' }, [head, body]);
+    host.append(card);
   }
 
   function createAnnotatedBlock(item) {
@@ -1372,7 +1411,7 @@
             $('#ct').textContent = 'Köşeler hizalandı · sabit tutun…';
           } else {
             const sharpness = computeFrameSharpness(v, v.videoWidth, v.videoHeight);
-            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 2400, n, false);
+            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 2800, n, false);
             if (hiRes.ok && sharpness >= cam.bestSharpness) {
               cam.bestSharpness = sharpness;
               cam.bestResult = hiRes;
@@ -1433,8 +1472,18 @@
       showRes();
     } else {
       const cb = cam.onRead;
+      const meta = {
+        n,
+        snap: r.snap,
+        pr: r.pr,
+        L: r.L,
+        P: r.P,
+        T,
+        O,
+        P_area: P
+      };
       closeCam();
-      if (typeof cb === 'function') cb(answers);
+      if (typeof cb === 'function') cb(answers, meta);
     }
   }
 
@@ -1570,7 +1619,7 @@
       for (let q = 0; q < im.length; q++) {
         const bmp = im[q];
         if (bmp.width * bmp.height > MAX_IMAGE_PIXELS) { bad++; bmp.close?.(); continue; }
-        const r = readSheet(bmp, bmp.width, bmp.height, 1800, n);
+        const r = readSheet(bmp, bmp.width, bmp.height, 2600, n);
         bmp.close?.();
         if (r.ok) {
           ok++;
@@ -1588,8 +1637,23 @@
   const pick = cb => { fcb = cb; $('#fi').click(); };
 
   /* ---- Cevap Anahtarı (Optik Kağıt ile Birebir Sütun Dizilimi) ---- */
-  const setKey = a => {
+  const setKey = (a, meta = null) => {
+    keyImgOpen = false;
     keys[n] = Array.from({ length: n }, (_, i) => Q.slice(0, O).includes(a[i]) ? a[i] : '');
+    if (meta && meta.snap && meta.pr && meta.L) {
+      keyMeta[n] = {
+        n,
+        snap: meta.snap,
+        pr: meta.pr,
+        L: meta.L,
+        P: meta.P,
+        T: meta.T || T,
+        O: meta.O || O,
+        P_area: meta.P_area || P
+      };
+    } else {
+      delete keyMeta[n];
+    }
     saveState();
     refresh();
     msg('Cevap anahtarı güncellendi');
@@ -1629,11 +1693,12 @@
       kg.append(col);
     }
     $('#kc').textContent = k.filter(Boolean).length + ' / ' + n + ' işaretli';
+    renderKeyPreview();
   }
 
-  $('#kcam').onclick = () => camStart(a => setKey(a), false);
-  $('#kfile').onclick = () => { let d = 0; pick(a => { if (!d++) setKey(a); }); };
-  $('#kclr').onclick = () => { keys[n] = Array(n).fill(''); saveState(); kgrid(); msg('Cevap anahtarı temizlendi'); };
+  $('#kcam').onclick = () => camStart((a, meta) => setKey(a, meta), false);
+  $('#kfile').onclick = () => { let d = 0; pick((a, _nm, r) => { if (!d++) setKey(a, r); }); };
+  $('#kclr').onclick = () => { keys[n] = Array(n).fill(''); delete keyMeta[n]; saveState(); kgrid(); msg('Cevap anahtarı temizlendi'); };
 
   /* ---- Sonuçlar & Puanlama ---- */
   function grade(r) {
@@ -1833,7 +1898,7 @@
       return;
     }
     try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('omr'); localStorage.removeItem('omri'); } catch (_) {}
-    keys = Object.create(null); I = Object.create(null); res = []; applyTheme('auto');
+    keys = Object.create(null); keyMeta = Object.create(null); I = Object.create(null); res = []; applyTheme('auto');
     document.querySelectorAll('#info input').forEach(i => { i.value = ''; });
     $('#hd').checked = false; $('#info').hidden = false;
     resetArmed = false; $('#rst').textContent = 'Tüm Yerel Verileri Sıfırla'; $('#vm').hidden = true;
