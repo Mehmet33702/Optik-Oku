@@ -1,60 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Optik Oku Uygulama İkonu">
   <defs>
-    <linearGradient id="scanGlow" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#22c55e" stop-opacity="0"/>
-      <stop offset="70%" stop-color="#22c55e" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#16a34a" stop-opacity="0.48"/>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0B1120"/>
     </linearGradient>
-    <linearGradient id="scanBeam" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.2"/>
-      <stop offset="15%" stop-color="#22c55e" stop-opacity="1"/>
-      <stop offset="50%" stop-color="#4ade80" stop-opacity="1"/>
-      <stop offset="85%" stop-color="#22c55e" stop-opacity="1"/>
-      <stop offset="100%" stop-color="#22c55e" stop-opacity="0.2"/>
+    <linearGradient id="scanSweep" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#22C55E" stop-opacity="0.42"/>
     </linearGradient>
-    <filter id="dropShadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0f172a" flood-opacity="0.18"/>
+    <filter id="laserGlow" x="-20%" y="-80%" width="140%" height="260%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
   </defs>
 
-  <rect x="76" y="36" width="360" height="440" rx="34" fill="#ffffff" stroke="#cbd5e1" stroke-width="6" filter="url(#dropShadow)"/>
+  <!-- Kontrastlı Koyu Lacivert Uygulama Zemini -->
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="none" stroke="#60A5FA" stroke-opacity="0.35" stroke-width="6"/>
 
-  <rect x="104" y="64" width="36" height="36" rx="6" fill="#0f172a"/>
-  <rect x="380" y="64" width="26" height="26" rx="5" fill="#0f172a"/>
-  <rect x="104" y="422" width="26" height="26" rx="5" fill="#0f172a"/>
-  <rect x="380" y="422" width="26" height="26" rx="5" fill="#0f172a"/>
+  <!-- Beyaz Optik Form Kağıdı -->
+  <rect x="116" y="68" width="280" height="376" rx="34" fill="#FFFFFF"/>
 
-  <rect x="160" y="72" width="192" height="20" rx="10" fill="#cbd5e1"/>
+  <!-- 4 Köşe Hizalama Kareleri (Sol Üst Büyük) -->
+  <rect x="142" y="94" width="40" height="40" rx="8" fill="#0F172A"/>
+  <rect x="342" y="98" width="28" height="28" rx="6" fill="#0F172A"/>
+  <rect x="144" y="388" width="28" height="28" rx="6" fill="#0F172A"/>
+  <rect x="342" y="388" width="28" height="28" rx="6" fill="#0F172A"/>
 
-  <circle cx="152" cy="158" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="221" cy="158" r="22" fill="#16a34a"/>
-  <circle cx="221" cy="158" r="30" fill="none" stroke="#22c55e" stroke-width="3.5" stroke-dasharray="6 4"/>
-  <circle cx="291" cy="158" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="360" cy="158" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
+  <!-- Üst Başlık Çizgisi -->
+  <rect x="198" y="104" width="126" height="18" rx="9" fill="#CBD5E1"/>
 
-  <circle cx="152" cy="232" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="221" cy="232" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="291" cy="232" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="360" cy="232" r="22" fill="#16a34a"/>
-  <circle cx="360" cy="232" r="30" fill="none" stroke="#22c55e" stroke-width="3.5" stroke-dasharray="6 4"/>
+  <!-- Optik Baloncuklar (Küçük boyutta seçilebilir kalınlıkta 3x3 düzen) -->
+  <!-- Satır 1 (Taranmış - Yeşil) -->
+  <circle cx="182" cy="184" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
+  <circle cx="256" cy="184" r="27" fill="#16A34A"/>
+  <circle cx="330" cy="184" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
 
-  <circle cx="152" cy="316" r="22" fill="#1d4ed8"/>
-  <circle cx="221" cy="316" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="291" cy="316" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="360" cy="316" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
+  <!-- Satır 2 (Taranmış - Yeşil) -->
+  <circle cx="182" cy="260" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
+  <circle cx="256" cy="260" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
+  <circle cx="330" cy="260" r="27" fill="#16A34A"/>
 
-  <circle cx="152" cy="388" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="221" cy="388" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
-  <circle cx="291" cy="388" r="22" fill="#1d4ed8"/>
-  <circle cx="360" cy="388" r="22" fill="none" stroke="#94a3b8" stroke-width="5"/>
+  <!-- Satır 3 (Henüz Taranmamış - Mavi) -->
+  <circle cx="182" cy="336" r="27" fill="#2563EB"/>
+  <circle cx="256" cy="336" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
+  <circle cx="330" cy="336" r="24" fill="none" stroke="#94A3B8" stroke-width="11"/>
 
-  <rect x="44" y="122" width="424" height="152" rx="8" fill="url(#scanGlow)"/>
+  <!-- Tarama Işık Hüzmesi -->
+  <rect x="68" y="138" width="376" height="158" rx="14" fill="url(#scanSweep)"/>
 
-  <path d="M40 156 V122 H74" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M472 156 V122 H438" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M40 240 V274 H74" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M472 240 V274 H438" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Kalın Parlak Yeşil Vizör Köşeleri -->
+  <path d="M116 138 H68 V192" fill="none" stroke="#22C55E" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M396 138 H444 V192" fill="none" stroke="#22C55E" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M116 374 H68 V320" fill="none" stroke="#22C55E" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M396 374 H444 V320" fill="none" stroke="#22C55E" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <line x1="28" y1="274" x2="484" y2="274" stroke="url(#scanBeam)" stroke-width="11" stroke-linecap="round"/>
-  <line x1="56" y1="274" x2="456" y2="274" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+  <!-- Parlak Yatay Tarama Lazer Çizgisi -->
+  <line x1="48" y1="296" x2="464" y2="296" stroke="#22C55E" stroke-width="22" stroke-linecap="round" filter="url(#laserGlow)"/>
+  <line x1="60" y1="296" x2="452" y2="296" stroke="#ECFDF5" stroke-width="8" stroke-linecap="round"/>
 </svg>

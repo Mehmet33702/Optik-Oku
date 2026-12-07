@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = '1.27.0';
+  const APP_VERSION = '1.38.0';
   const SCHEMA_VERSION = 2;
   const STORAGE_KEY = 'optik_oku_state_v2';
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -32,7 +32,7 @@
   };
 
   let n = 100, O = 5, P = 60, T = 'f', cur, stream, fcb, pend, cam = null, resetArmed = false;
-  let I = Object.create(null), keys = Object.create(null), res = [], theme = 'auto';
+  let I = Object.create(null), keys = Object.create(null), keyMeta = Object.create(null), res = [], theme = 'auto';
 
   /* ---- Girdi & Nesne Temizleme Yardımcıları ---- */
   function cleanText(val, maxLen = 80, allowNewline = false) {
@@ -488,47 +488,103 @@
       }
     }
 
-    const k = Math.max(8, Math.round(Math.max(W, H) / 14));
-    for (let y = 0; y < H; y++) {
-      const y0 = y > k ? y - k : 0, y1 = y + k + 1 < H ? y + k + 1 : H;
-      const r0 = y0 * w1, r1 = y1 * w1, rowOff = y * W, dy = y1 - y0;
-      for (let x = 0; x < W; x++) {
-        const x0 = x > k ? x - k : 0, x1 = x + k + 1 < W ? x + k + 1 : W;
-        const m = (S[r1 + x1] - S[r0 + x1] - S[r1 + x0] + S[r0 + x0]) / ((x1 - x0) * dy);
-        if (g[rowOff + x] < m * .72) bin[rowOff + x] = 1;
+    const k = Math.max(10, Math.round(Math.max(W, H) / 11));
+    const minArea = Math.max(14, Math.round(N * 0.000028));
+    const lim = Math.max(W, H) * .22;
+
+    function detectMarkers(threshFactor) {
+      bin.fill(0, 0, N);
+      for (let y = 0; y < H; y++) {
+        const y0 = y > k ? y - k : 0, y1 = y + k + 1 < H ? y + k + 1 : H;
+        const r0 = y0 * w1, r1 = y1 * w1, rowOff = y * W, dy = y1 - y0;
+        for (let x = 0; x < W; x++) {
+          const x0 = x > k ? x - k : 0, x1 = x + k + 1 < W ? x + k + 1 : W;
+          const m = (S[r1 + x1] - S[r0 + x1] - S[r1 + x0] + S[r0 + x0]) / ((x1 - x0) * dy);
+          if (g[rowOff + x] < m * threshFactor) bin[rowOff + x] = 1;
+        }
       }
+
+      const C = [];
+      for (let i = 0; i < N; i++) if (bin[i] === 1) {
+        let sp = 0, a = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+        stk[sp++] = i; bin[i] = 2;
+        while (sp) {
+          const p = stk[--sp], x = p % W, y = (p / W) | 0;
+          a++; sx += x; sy += y;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          if (x > 0 && bin[p - 1] === 1) { bin[p - 1] = 2; stk[sp++] = p - 1; }
+          if (x < W - 1 && bin[p + 1] === 1) { bin[p + 1] = 2; stk[sp++] = p + 1; }
+          if (y > 0 && bin[p - W] === 1) { bin[p - W] = 2; stk[sp++] = p - W; }
+          if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
+        }
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1, aspect = bw / bh;
+        // Hafif perspektif eğikliği ve düşük ışık gölgelerine karşı toleranslı kare filtresi
+        if (a >= minArea && aspect > .56 && aspect < 1.78 && a / (bw * bh) > .52 && Math.max(bw, bh) < lim) {
+          C.push({ a, x: sx / a, y: sy / a, bw, bh });
+        }
+      }
+
+      C.sort((p, q) => q.a - p.a);
+      // Arka plandaki gürültüye rağmen 4 köşe karesini yakalamak için en büyük 16 adayı değerlendir
+      const topC = C.slice(0, 16);
+      if (topC.length < 4) return null;
+
+      const G = geo(qCount);
+      let bestQuad = null, bestErr = Infinity;
+      const len = topC.length;
+      for (let i0 = 0; i0 < len - 3; i0++) {
+        for (let i1 = i0 + 1; i1 < len - 2; i1++) {
+          for (let i2 = i1 + 1; i2 < len - 1; i2++) {
+            for (let i3 = i2 + 1; i3 < len; i3++) {
+              const cand = [topC[i0], topC[i1], topC[i2], topC[i3]];
+              // Sol üst kare diğer 3 kareden daha büyük olmalı
+              if (cand[0].a < 1.10 * cand[1].a || cand[3].a < .28 * cand[1].a) continue;
+              if (cand[3].a < .38 * cand[2].a) continue;
+
+              const big = cand[0];
+              const cx = (cand[0].x + cand[1].x + cand[2].x + cand[3].x) * .25;
+              const cy = (cand[0].y + cand[1].y + cand[2].y + cand[3].y) * .25;
+              const ordered = cand.slice().sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
+              const o = ordered.indexOf(big);
+              const P = [0, 1, 2, 3].map(idx => ordered[(o + idx) % 4]);
+
+              const wTop = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y);
+              const wBot = Math.hypot(P[3].x - P[2].x, P[3].y - P[2].y);
+              const hLeft = Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
+              const hRight = Math.hypot(P[1].x - P[2].x, P[1].y - P[2].y);
+              if (wTop < W * 0.22 || hLeft < H * 0.22) continue;
+
+              const ar1 = wTop / Math.max(1, hLeft);
+              const ar2 = wBot / Math.max(1, hRight);
+              if (ar1 < G.a[0] * 0.80 || ar1 > G.a[1] * 1.20) continue;
+              if (ar2 < G.a[0] * 0.80 || ar2 > G.a[1] * 1.20) continue;
+
+              const widthDiff = Math.abs(wTop - wBot) / Math.max(wTop, wBot);
+              const heightDiff = Math.abs(hLeft - hRight) / Math.max(hLeft, hRight);
+              if (widthDiff > 0.35 || heightDiff > 0.35) continue;
+
+              const idealAr = (G.a[0] + G.a[1]) * 0.5;
+              const err = Math.abs(ar1 - idealAr) + widthDiff + heightDiff - (cand[0].a / N) * 12;
+              if (err < bestErr) {
+                bestErr = err;
+                bestQuad = P;
+              }
+            }
+          }
+        }
+      }
+      return bestQuad;
     }
 
-    const C = [], lim = Math.max(W, H) * .2, minArea = Math.max(16, Math.round(N * 0.000035));
-    for (let i = 0; i < N; i++) if (bin[i] === 1) {
-      let sp = 0, a = 0, sx = 0, sy = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
-      stk[sp++] = i; bin[i] = 2;
-      while (sp) {
-        const p = stk[--sp], x = p % W, y = (p / W) | 0;
-        a++; sx += x; sy += y;
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        if (x > 0 && bin[p - 1] === 1) { bin[p - 1] = 2; stk[sp++] = p - 1; }
-        if (x < W - 1 && bin[p + 1] === 1) { bin[p + 1] = 2; stk[sp++] = p + 1; }
-        if (y > 0 && bin[p - W] === 1) { bin[p - W] = 2; stk[sp++] = p - W; }
-        if (y < H - 1 && bin[p + W] === 1) { bin[p + W] = 2; stk[sp++] = p + W; }
-      }
-      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, aspect = bw / bh;
-      if (a >= minArea && aspect > .64 && aspect < 1.56 && a / (bw * bh) > .60 && Math.max(bw, bh) < lim) {
-        C.push({ a, x: sx / a, y: sy / a });
-      }
+    // Önce standart eşik, bulunamazsa düşük ışık/gölge ve yüksek parlaklık eşikleriyle dene
+    const thresholds = fastPreview ? [.74, .82, .88, .66] : [.74, .80, .86, .90, .66];
+    let P = null;
+    for (const tf of thresholds) {
+      P = detectMarkers(tf);
+      if (P) break;
     }
-
-    C.sort((p, q) => q.a - p.a);
-    const M = C.slice(0, 4);
-    if (M.length < 4) return fail('Köşe kareleri bulunamadı · kağıdı tam hizalayın');
-    if (M[0].a < 1.25 * M[1].a || M[3].a < .42 * M[1].a) return fail('Köşe kareleri net değil · ışığı artırın');
-
-    const big = M[0], cx = (M[0].x + M[1].x + M[2].x + M[3].x) * .25, cy = (M[0].y + M[1].y + M[2].y + M[3].y) * .25;
-    M.sort((p, q) => Math.atan2(p.y - cy, p.x - cx) - Math.atan2(q.y - cy, q.x - cx));
-    const o = M.indexOf(big), P = [0, 1, 2, 3].map(i => M[(o + i) % 4]);
-    const ar = Math.hypot(P[0].x - P[1].x, P[0].y - P[1].y) / Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
+    if (!P) return fail('Köşe kareleri bulunamadı · kağıdı tam hizalayın');
     const G = geo(qCount);
-    if (ar < G.a[0] || ar > G.a[1]) return fail('Sayfanın tamamı kadraja sığmıyor');
 
     const pr = homog(G.mk, P.map(p => [p.x, p.y]));
     const step = fastPreview ? 0.5 : 0.35;
@@ -546,7 +602,7 @@
       return c ? t / c : 255;
     };
 
-    const bubDarkness = (a, b, r, rowBg) => {
+    const bubMetrics = (a, b, r, rowBg) => {
       const ringSamples = [
         disc(a - r * 1.35, b, r * 0.28),
         disc(a + r * 1.35, b, r * 0.28),
@@ -556,21 +612,42 @@
       const localBg = ringSamples.length
         ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
         : rowBg;
-      const refBg = Math.max(localBg, 25);
-      const jit = Math.min(0.65, r * 0.22);
+      const refBg = Math.max(localBg, 28);
+      const jit = Math.min(0.85, r * 0.30);
       const offsets = fastPreview
-        ? [[0, 0], [-jit, 0], [jit, 0]]
-        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]];
-      let best = 0;
-      for (const [dx, dy] of offsets) {
-        const val = disc(a + dx, b + dy, r * 0.54);
-        const dark = Math.max(0, 1 - val / refBg);
-        if (dark > best) best = dark;
+        ? [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]]
+        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.7, -jit * 0.7], [jit * 0.7, jit * 0.7], [jit * 0.7, -jit * 0.7], [-jit * 0.7, jit * 0.7]];
+
+      let bestDark = 0;
+      let coreSum = 0, coreCnt = 0, darkCorePts = 0;
+      const coreR = r * 0.56;
+      const gridStep = fastPreview ? 0.55 : 0.35;
+      for (let iy = -1; iy <= 1.001; iy += gridStep) {
+        for (let ix = -1; ix <= 1.001; ix += gridStep) {
+          if (ix * ix + iy * iy <= 1) {
+            const [u, v] = pr(a + ix * coreR, b + iy * coreR);
+            if (u >= 0 && v >= 0 && u < W && v < H) {
+              const lum = g[(v | 0) * W + (u | 0)];
+              coreSum += lum;
+              coreCnt++;
+              if (lum < refBg * 0.84) darkCorePts++;
+            }
+          }
+        }
       }
-      return best;
+      const avgCoreLum = coreCnt ? coreSum / coreCnt : refBg;
+      const fillRatio = coreCnt ? darkCorePts / coreCnt : 0;
+      bestDark = Math.max(0, 1 - avgCoreLum / refBg);
+
+      for (const [dx, dy] of offsets) {
+        const val = disc(a + dx, b + dy, r * 0.45);
+        const d = Math.max(0, 1 - val / refBg);
+        if (d > bestDark) bestDark = d;
+      }
+      return { dark: bestDark, fillRatio };
     };
 
-    const L = lay(qCount), ans = new Array(qCount), scores = new Array(O);
+    const L = lay(qCount), ans = new Array(qCount), scores = new Array(O), fills = new Array(O);
     for (let i = 0; i < qCount; i++) {
       let pa = 0, pc = 0;
       for (let j = 0; j < O; j++) {
@@ -581,22 +658,31 @@
       }
       pa = Math.max(pc ? pa / pc : 220, 1);
 
-      let mx = 0, second = 0, mxIdx = 0;
+      let mx = 0, second = 0, sumAll = 0, mxIdx = 0;
       for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
-        const d = bubDarkness(a, b, L.r, pa);
-        scores[j] = d;
-        if (d > mx) {
+        const m = bubMetrics(a, b, L.r, pa);
+        scores[j] = m.dark;
+        fills[j] = m.fillRatio;
+        sumAll += m.dark;
+        if (m.dark > mx) {
           second = mx;
-          mx = d;
+          mx = m.dark;
           mxIdx = j;
-        } else if (d > second) {
-          second = d;
+        } else if (m.dark > second) {
+          second = m.dark;
         }
       }
 
-      if (mx < .21) ans[i] = '';
-      else if (mx >= .38 && second >= .28 && (mx - second) < .055) ans[i] = '*';
+      const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
+      const contrast = mx - restAvg;
+      const mxFill = fills[mxIdx] || 0;
+      const minDark = fastPreview ? .16 : .14;
+      const minContrast = fastPreview ? .058 : .048;
+      const clearlyShaded = mx >= (fastPreview ? .13 : .115) && contrast >= (fastPreview ? .075 : .065) && mxFill >= 0.25;
+
+      if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
+      else if (mx >= .34 && second >= .25 && (mx - second) < .065) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -610,11 +696,62 @@
     return { ok: true, a: ans, W, H, pr, L, P, snap, T, O, P_area: P };
   }
 
+  /* ---- Doğal / Net Kağıt Görüntüsü (v1.31.0 Kalitesi) ---- */
+  function enhanceResultCanvas(canvas) {
+    return canvas;
+  }
+
+  function getCornerBoundsMm(formType, qCount) {
+    if (formType === 'm') {
+      return { minX: 4.5, maxX: 101.5, minY: 4.5, maxY: 90.0 };
+    }
+    const sc = sheetCorners(qCount);
+    const xs = [sc.tl[0], sc.tr[0], sc.br[0], sc.bl[0]];
+    const ys = [sc.tl[1], sc.tr[1], sc.br[1], sc.bl[1]];
+    const padX = 5.5;
+    const padTop = 6.5;
+    const padBot = 5.5;
+    return {
+      minX: Math.max(0, Math.min(...xs) - padX),
+      maxX: Math.min(210, Math.max(...xs) + padX),
+      minY: Math.max(0, Math.min(...ys) - padTop),
+      maxY: Math.min(297, Math.max(...ys) + padBot)
+    };
+  }
+
+  function sharpenCanvas(canvas, amount = 0.45) {
+    const w = canvas.width, h = canvas.height;
+    if (w < 8 || h < 8 || amount <= 0) return;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    const copy = new Uint8ClampedArray(d);
+    const rowStride = w * 4;
+    for (let y = 1; y < h - 1; y++) {
+      const yOff = y * rowStride;
+      for (let x = 1; x < w - 1; x++) {
+        const p = yOff + x * 4;
+        for (let c = 0; c < 3; c++) {
+          const center = copy[p + c];
+          const blur = (
+            copy[p - rowStride + c] +
+            copy[p + rowStride + c] +
+            copy[p - 4 + c] +
+            copy[p + 4 + c]
+          ) * 0.25;
+          const v = center + (center - blur) * amount;
+          d[p + c] = v < 0 ? 0 : (v > 255 ? 255 : v);
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
   /* ---- Kağıt Dışını Kırpma (Perspektif Düzeltme) & Doğru/Yanlış Görsel İşaretleme ---- */
-  function warpPaperSnapshot(snap, pr, formType) {
+  function warpPaperSnapshot(snap, pr, formType, qCount = n) {
     const paperW = formType === 'm' ? 105 : 210;
     const paperH = formType === 'm' ? 90 : 297;
-    const pxPerMm = formType === 'm' ? 6 : 4.2; // Tam sayfa: 882x1247 px, Mini: 630x540 px
+    const pxPerMm = formType === 'm' ? 7 : 5;
     const outW = Math.round(paperW * pxPerMm);
     const outH = Math.round(paperH * pxPerMm);
 
@@ -629,12 +766,20 @@
     const outImg = outCtx.createImageData(outW, outH);
     const dst = outImg.data;
 
+    const boundsMm = getCornerBoundsMm(formType, qCount);
     const invScale = 1 / pxPerMm;
     for (let dy = 0; dy < outH; dy++) {
       const mmY = dy * invScale;
       let dstOff = dy * outW * 4;
       for (let dx = 0; dx < outW; dx++, dstOff += 4) {
         const mmX = dx * invScale;
+        if (mmX < boundsMm.minX || mmX > boundsMm.maxX || mmY < boundsMm.minY || mmY > boundsMm.maxY) {
+          dst[dstOff] = 0;
+          dst[dstOff + 1] = 0;
+          dst[dstOff + 2] = 0;
+          dst[dstOff + 3] = 0;
+          continue;
+        }
         const [sx, sy] = pr(mmX, mmY);
         const ix = sx | 0;
         const iy = sy | 0;
@@ -662,14 +807,15 @@
           dst[dstOff + 2] = srcData[p + 2];
           dst[dstOff + 3] = 255;
         } else {
-          dst[dstOff] = 255;
-          dst[dstOff + 1] = 255;
-          dst[dstOff + 2] = 255;
-          dst[dstOff + 3] = 255;
+          dst[dstOff] = 0;
+          dst[dstOff + 1] = 0;
+          dst[dstOff + 2] = 0;
+          dst[dstOff + 3] = 0;
         }
       }
     }
     outCtx.putImageData(outImg, 0, 0);
+    sharpenCanvas(outCanvas, 0.45);
     return { canvas: outCanvas, pxPerMm, paperW, paperH };
   }
 
@@ -679,16 +825,12 @@
     const optCount = item.O || O;
 
     if (item.snap && item.pr && item.L) {
-      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType);
+      const { canvas: c, pxPerMm, paperW, paperH } = warpPaperSnapshot(item.snap, item.pr, formType, item.n);
       const ctx = c.getContext('2d');
       const rad = Math.max(5, item.L.r * pxPerMm * 1.08);
 
-      // Kağıdın dış kenar sınırını ve 4 köşe hizalama karesini belirgin karelerle çiz
+      // 4 köşe hizalama karesini belirgin karelerle çiz
       ctx.save();
-      ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
-      ctx.strokeStyle = '#1d4ed8';
-      ctx.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
-
       const scItem = sheetCorners(item.n);
       const corners = formType === 'm'
         ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
@@ -879,6 +1021,108 @@
     return el('div', { className: 'res-right ans-collapse' }, [head, sheetGrid]);
   }
 
+  function buildKeyAnnotatedSheet(meta, keyArr) {
+    const formType = meta.T || T;
+    const optCount = meta.O || O;
+    const totalQ = meta.n || n;
+    const { canvas: c, pxPerMm } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ);
+    const ctx = c.getContext('2d');
+    const rad = Math.max(5, meta.L.r * pxPerMm * 1.08);
+
+    ctx.save();
+    const scItem = sheetCorners(totalQ);
+    const corners = formType === 'm'
+      ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
+      : [[scItem.tl[0], scItem.tl[1], 10.5], [scItem.tr[0], scItem.tr[1], 8.2], [scItem.br[0], scItem.br[1], 8.2], [scItem.bl[0], scItem.bl[1], 8.2]];
+
+    corners.forEach(([mx, my, sz]) => {
+      const half = (sz * pxPerMm) / 2;
+      const cxp = mx * pxPerMm;
+      const cyp = my * pxPerMm;
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
+      ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
+      ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
+      ctx.strokeStyle = '#2563eb';
+      ctx.strokeRect(cxp - half, cyp - half, half * 2, half * 2);
+    });
+    ctx.restore();
+
+    for (let i = 0; i < totalQ; i++) {
+      const ans = (keyArr && keyArr[i]) || '';
+      const idx = Q.indexOf(ans);
+      if (idx >= 0 && idx < optCount) {
+        const [mmX, mmY] = meta.L.p(i, idx);
+        const ux = mmX * pxPerMm, uy = mmY * pxPerMm;
+        ctx.lineWidth = Math.max(2.5, pxPerMm * 0.65);
+        ctx.fillStyle = 'rgba(22, 163, 74, 0.34)';
+        ctx.strokeStyle = '#15803d';
+        ctx.beginPath();
+        ctx.arc(ux, uy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(ux - rad * 0.45, uy + rad * 0.05);
+        ctx.lineTo(ux - rad * 0.1, uy + rad * 0.42);
+        ctx.lineTo(ux + rad * 0.5, uy - rad * 0.38);
+        ctx.stroke();
+      }
+    }
+    return c;
+  }
+
+  let keyImgOpen = false;
+
+  function renderKeyPreview() {
+    const host = $('#kpv');
+    if (!host) return;
+    host.replaceChildren();
+    const meta = keyMeta[n];
+    if (!meta || !meta.snap || !meta.pr || !meta.L) return;
+
+    const kArr = key();
+    const wrap = el('div', { className: 'sheet-annotate' });
+    const canvas = buildKeyAnnotatedSheet(meta, kArr);
+    const legend = el('div', { className: 'sheet-legend' }, [
+      el('span', {}, [el('i', { className: 'leg-sq' }), 'Köşe']),
+      el('span', {}, [el('i', { className: 'leg-dot leg-ok' }), 'Cevap anahtarı şıkkı'])
+    ]);
+    wrap.append(canvas, legend);
+
+    const body = el('div', { className: 'acc-body' }, [wrap]);
+    body.hidden = !keyImgOpen;
+
+    const arrow = el('span', { className: 'acc-btn', 'aria-hidden': 'true', text: '▼' });
+    const head = el('div', {
+      className: 'acc-head',
+      role: 'button',
+      tabindex: '0',
+      'aria-expanded': String(keyImgOpen)
+    }, [
+      el('div', { className: 'acc-title' }, [
+        el('h2', { text: 'Okunan Cevap Anahtarı Kağıdı' }),
+        el('p', { className: 'm', text: `${kArr.filter(Boolean).length} / ${n} şık algılandı · Görseli göstermek veya gizlemek için dokunun` })
+      ]),
+      arrow
+    ]);
+
+    const toggleKeyImg = () => {
+      keyImgOpen = !keyImgOpen;
+      body.hidden = !keyImgOpen;
+      head.setAttribute('aria-expanded', String(keyImgOpen));
+    };
+    head.onclick = toggleKeyImg;
+    head.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleKeyImg();
+      }
+    };
+
+    const card = el('div', { className: 'panel acc-panel' }, [head, body]);
+    host.append(card);
+  }
+
   function createAnnotatedBlock(item) {
     const wrap = el('div', { className: 'sheet-annotate' });
     const canvas = buildAnnotatedSheet(item);
@@ -892,8 +1136,91 @@
     return wrap;
   }
 
-  /* ---- Sade Kamera Okuma Modeli (Tek Geçiş + Canlı Rehber + Tek Tuşla Yakalama) ---- */
+  /* ---- Tam Otomatik Butonsuz Kamera Okuma Modeli (Köşe Hedef Alanı + En Net Kare Seçimi) ---- */
   const cv = $('#cv'), cx = cv.getContext('2d');
+  const sharpCanvas = document.createElement('canvas');
+  const sharpCtx = sharpCanvas.getContext('2d', { willReadFrequently: true });
+
+  function computeFrameSharpness(src, sw, sh) {
+    const w = 240, h = Math.max(135, Math.round((sh / Math.max(1, sw)) * 240));
+    sharpCanvas.width = w;
+    sharpCanvas.height = h;
+    sharpCtx.drawImage(src, 0, 0, w, h);
+    const d = sharpCtx.getImageData(0, 0, w, h).data;
+    const gray = new Float32Array(w * h);
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+    let lapSum = 0, cnt = 0;
+    for (let y = 1; y < h - 1; y += 2) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x += 2) {
+        const idx = row + x;
+        const lap = Math.abs(4 * gray[idx] - gray[idx - 1] - gray[idx + 1] - gray[idx - w] - gray[idx + w]);
+        lapSum += lap;
+        cnt++;
+      }
+    }
+    return cnt ? lapSum / cnt : 0;
+  }
+
+  function evaluateCornerAlignment(r) {
+    if (!r || !r.ok || !r.P || r.P.length !== 4) {
+      return { hits: [false, false, false, false], count: 0, allAligned: false };
+    }
+    const frameEl = $('#cam-frame');
+    const cvRect = cv.getBoundingClientRect();
+    const frRect = frameEl ? frameEl.getBoundingClientRect() : null;
+
+    if (!frRect || !cvRect.width || !cvRect.height || !r.W || !r.H) {
+      return { hits: [true, true, true, true], count: 4, allAligned: true };
+    }
+
+    const scale = Math.min(cvRect.width / r.W, cvRect.height / r.H);
+    const offX = cvRect.left + (cvRect.width - r.W * scale) * 0.5;
+    const offY = cvRect.top + (cvRect.height - r.H * scale) * 0.5;
+
+    const zoneW = Math.min(172, Math.max(116, frRect.width * 0.36));
+    const zoneH = Math.min(172, Math.max(116, frRect.height * 0.24));
+    const topOff = frRect.top + frRect.height * 0.06;
+    const botOff = frRect.bottom - frRect.height * 0.10;
+    const leftOff = frRect.left + frRect.width * 0.04;
+    const rightOff = frRect.right - frRect.width * 0.04;
+    const targets = [
+      [leftOff + zoneW * 0.5, topOff + zoneH * 0.5],
+      [rightOff - zoneW * 0.5, topOff + zoneH * 0.5],
+      [rightOff - zoneW * 0.5, botOff - zoneH * 0.5],
+      [leftOff + zoneW * 0.5, botOff - zoneH * 0.5]
+    ];
+
+    const tolX = Math.max(92, zoneW * 0.75);
+    const tolY = Math.max(92, zoneH * 0.75);
+
+    const hits = r.P.map((pt, idx) => {
+      const sx = offX + pt.x * scale;
+      const sy = offY + pt.y * scale;
+      const [tx, ty] = targets[idx];
+      return Math.abs(sx - tx) <= tolX && Math.abs(sy - ty) <= tolY;
+    });
+
+    const count = hits.filter(Boolean).length;
+    return { hits, count, allAligned: count === 4 };
+  }
+
+  function updateCornerHud(hits, progressRatio = 0) {
+    document.querySelectorAll('.czone').forEach((zone, idx) => {
+      zone.classList.toggle('hit', Boolean(hits[idx]));
+    });
+    const frameEl = $('#cam-frame');
+    if (frameEl) {
+      frameEl.classList.toggle('mini', T === 'm');
+      frameEl.classList.toggle('locked', hits.every(Boolean));
+    }
+    const bar = $('#cam-prog');
+    if (bar) {
+      bar.style.width = `${Math.max(0, Math.min(100, Math.round(progressRatio * 100)))}%`;
+    }
+  }
 
   async function camStart(onRead, multi) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -902,7 +1229,12 @@
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1600 }, height: { ideal: 1200 } },
+        video: {
+          facingMode: 'environment',
+          width: { ideal: 1920 },
+          height: { ideal: 1440 },
+          focusMode: { ideal: 'continuous' }
+        },
         audio: false
       });
     } catch (e) {
@@ -914,27 +1246,73 @@
     v.srcObject = stream;
     await v.play();
 
+    const track = stream.getVideoTracks()[0] || null;
+    const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+    if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous') && typeof track.applyConstraints === 'function') {
+      try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
+    }
+    const hasTorch = Boolean(caps && caps.torch);
+
     cam = {
       active: true,
       paused: false,
+      capturing: false,
       multi: Boolean(multi),
       onRead,
       current: null,
-      timer: null
+      bestResult: null,
+      bestSharpness: -1,
+      stableCount: 0,
+      requiredStable: 4,
+      prevCorners: null,
+      timer: null,
+      track,
+      torchOn: false
     };
 
-    $('#cap').disabled = true;
-    $('#ct').textContent = 'Kağıdı 4 köşe karesi görünecek şekilde hizalayın…';
+    const torchBtn = $('#torch');
+    torchBtn.hidden = !hasTorch;
+    torchBtn.classList.remove('on');
+    torchBtn.setAttribute('aria-pressed', 'false');
+    torchBtn.textContent = '🔦 Işık';
+
+    updateCornerHud([false, false, false, false], 0);
+    $('#ct').textContent = 'Kağıdın 4 köşesini yeşil tolerans kutularına getirin…';
     $('#cam').hidden = false;
     camLoop();
   }
 
+  async function toggleTorch() {
+    if (!cam || !cam.track || typeof cam.track.applyConstraints !== 'function') return;
+    const nextState = !cam.torchOn;
+    try {
+      await cam.track.applyConstraints({ advanced: [{ torch: nextState }] });
+      cam.torchOn = nextState;
+      const torchBtn = $('#torch');
+      torchBtn.classList.toggle('on', nextState);
+      torchBtn.setAttribute('aria-pressed', String(nextState));
+      torchBtn.textContent = nextState ? '💡 Işık Açık' : '🔦 Işık';
+    } catch (_) {
+      msg('Bu cihazda kamera ışığı açılamadı');
+    }
+  }
+
   function closeCam() {
     if (cam) {
+      if (cam.torchOn && cam.track && typeof cam.track.applyConstraints === 'function') {
+        try { cam.track.applyConstraints({ advanced: [{ torch: false }] }); } catch (_) {}
+      }
       cam.active = false;
       clearTimeout(cam.timer);
       cam = null;
     }
+    const torchBtn = $('#torch');
+    if (torchBtn) {
+      torchBtn.hidden = true;
+      torchBtn.classList.remove('on');
+      torchBtn.setAttribute('aria-pressed', 'false');
+    }
+    updateCornerHud([false, false, false, false], 0);
     $('#cam').hidden = true;
     $('#rm').hidden = true;
     if (stream) {
@@ -944,25 +1322,35 @@
     $('#v').srcObject = null;
   }
 
-  function drawCamOverlay(r) {
+  function resetAutoBurst() {
+    if (!cam) return;
+    cam.stableCount = 0;
+    cam.bestSharpness = -1;
+    cam.bestResult = null;
+    cam.prevCorners = null;
+  }
+
+  function drawCamOverlay(r, allAligned) {
     const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
     const scale = Math.hypot(c - a, d - b) / 10;
 
+    // Kağıt üzerindeki 4 köşeyi L şeklinde çizgilerle vurgula (kutu/dolgu yok)
     if (r.P && r.P.length === 4) {
+      const cxCenter = (r.P[0].x + r.P[1].x + r.P[2].x + r.P[3].x) * 0.25;
+      const cyCenter = (r.P[0].y + r.P[1].y + r.P[2].y + r.P[3].y) * 0.25;
       cx.save();
-      cx.lineWidth = Math.max(2.5, scale * 0.45);
-      cx.strokeStyle = 'rgba(34, 197, 94, 0.88)';
-      cx.beginPath();
-      cx.moveTo(r.P[0].x, r.P[0].y);
-      for (let i = 1; i < 4; i++) cx.lineTo(r.P[i].x, r.P[i].y);
-      cx.closePath();
-      cx.stroke();
-
-      r.P.forEach(p => {
-        cx.fillStyle = 'rgba(34, 197, 94, 0.22)';
-        cx.fillRect(p.x - 10, p.y - 10, 20, 20);
-        cx.strokeStyle = '#22c55e';
-        cx.strokeRect(p.x - 10, p.y - 10, 20, 20);
+      cx.lineCap = 'round';
+      cx.lineWidth = Math.max(3, scale * 0.52);
+      cx.strokeStyle = '#22c55e';
+      r.P.forEach((p, idx) => {
+        const arm = Math.max(14, Math.round((idx === 0 ? 6.8 : 5.4) * scale));
+        const dx = p.x >= cxCenter ? 1 : -1;
+        const dy = p.y >= cyCenter ? 1 : -1;
+        cx.beginPath();
+        cx.moveTo(p.x - dx * arm, p.y);
+        cx.lineTo(p.x, p.y);
+        cx.lineTo(p.x, p.y - dy * arm);
+        cx.stroke();
       });
       cx.restore();
     }
@@ -983,8 +1371,8 @@
 
   function camLoop() {
     if (!cam || !cam.active) return;
-    if (cam.paused) {
-      cam.timer = setTimeout(camLoop, 200);
+    if (cam.paused || cam.capturing) {
+      cam.timer = setTimeout(camLoop, 160);
       return;
     }
 
@@ -996,44 +1384,79 @@
       cx.drawImage(wk, 0, 0);
 
       if (r.ok) {
-        drawCamOverlay(r);
+        const align = evaluateCornerAlignment(r);
+        drawCamOverlay(r, align.allAligned);
         cam.current = r;
-        const marked = r.a.filter(Boolean).length;
-        const countInfo = cam.multi ? ` · ${res.length} kayıtlı` : '';
-        $('#ct').textContent = `Hazır (${marked}/${n} işaret)${countInfo}`;
-        $('#cap').disabled = false;
+
+        if (!align.allAligned) {
+          resetAutoBurst();
+          updateCornerHud(align.hits, 0);
+          $('#ct').textContent = `4 köşeyi yeşil kutuların içine getirin (${align.count}/4)`;
+        } else {
+          let jitter = 0;
+          if (cam.prevCorners && cam.prevCorners.length === 4) {
+            for (let i = 0; i < 4; i++) {
+              jitter += Math.hypot(r.P[i].x - cam.prevCorners[i].x, r.P[i].y - cam.prevCorners[i].y);
+            }
+            jitter /= 4;
+          }
+          cam.prevCorners = r.P.map(pt => ({ x: pt.x, y: pt.y }));
+
+          const maxJitter = Math.max(14, r.W * 0.018);
+          if (jitter > maxJitter) {
+            cam.stableCount = 0;
+            cam.bestSharpness = -1;
+            cam.bestResult = null;
+            updateCornerHud(align.hits, 0.15);
+            $('#ct').textContent = 'Köşeler hizalandı · sabit tutun…';
+          } else {
+            const sharpness = computeFrameSharpness(v, v.videoWidth, v.videoHeight);
+            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 2800, n, false);
+            if (hiRes.ok && sharpness >= cam.bestSharpness) {
+              cam.bestSharpness = sharpness;
+              cam.bestResult = hiRes;
+            }
+            cam.stableCount++;
+            const ratio = cam.stableCount / cam.requiredStable;
+            updateCornerHud(align.hits, ratio);
+            const marked = r.a.filter(Boolean).length;
+            $('#ct').textContent = `Taranıyor ve netleştiriliyor… (${marked}/${n} işaret)`;
+
+            if (cam.stableCount >= cam.requiredStable && cam.bestResult) {
+              triggerAutoCapture(cam.bestResult);
+              return;
+            }
+          }
+        }
       } else {
         cam.current = null;
+        resetAutoBurst();
+        updateCornerHud([false, false, false, false], 0);
         $('#ct').textContent = r.m;
-        $('#cap').disabled = true;
       }
     }
 
-    cam.timer = setTimeout(camLoop, 130);
+    cam.timer = setTimeout(camLoop, 110);
   }
 
-  const triggerCapture = () => {
-    if (!cam || !cam.current || !cam.current.ok) return;
-    const v = $('#v');
-    let r = null;
-    if (v.videoWidth && v.videoHeight) {
-      const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1800, n, false);
-      if (hiRes.ok) r = hiRes;
-    }
-    if (!r) {
-      r = cam.current;
-      if (!r.snap) {
-        const snap = document.createElement('canvas');
-        snap.width = r.W;
-        snap.height = r.H;
-        snap.getContext('2d').drawImage(wk, 0, 0);
-        r.snap = snap;
-      }
+  function triggerAutoCapture(bestResult) {
+    if (!cam || !bestResult || !bestResult.ok || cam.capturing) return;
+    cam.capturing = true;
+
+    const r = bestResult;
+    if (!r.snap) {
+      const snap = document.createElement('canvas');
+      snap.width = r.W;
+      snap.height = r.H;
+      snap.getContext('2d').drawImage(wk, 0, 0);
+      r.snap = snap;
     }
     const answers = r.a.slice();
+    resetAutoBurst();
 
     if (cam.multi) {
       cam.paused = true;
+      cam.capturing = false;
       pend = {
         n,
         a: answers,
@@ -1049,22 +1472,20 @@
       showRes();
     } else {
       const cb = cam.onRead;
+      const meta = {
+        n,
+        snap: r.snap,
+        pr: r.pr,
+        L: r.L,
+        P: r.P,
+        T,
+        O,
+        P_area: P
+      };
       closeCam();
-      if (typeof cb === 'function') cb(answers);
+      if (typeof cb === 'function') cb(answers, meta);
     }
-  };
-  $('#cap').onclick = triggerCapture;
-  $('#cv').onclick = () => {
-    if (cam && cam.active && !cam.paused && cam.current && cam.current.ok) triggerCapture();
-  };
-  document.addEventListener('keydown', e => {
-    if (cam && cam.active && !cam.paused && (e.key === ' ' || e.key === 'Enter' || e.key === 'AudioVolumeUp' || e.key === 'AudioVolumeDown')) {
-      if (cam.current && cam.current.ok) {
-        e.preventDefault();
-        triggerCapture();
-      }
-    }
-  });
+  }
 
   function showRes() {
     const g = grade(pend), k = keys[pend.n] || [], rm = $('#rm');
@@ -1099,7 +1520,10 @@
       rm.hidden = true;
       if (cam) {
         cam.current = null;
+        resetAutoBurst();
+        updateCornerHud([false, false, false, false], 0);
         cam.paused = false;
+        camLoop();
       }
       msg('Kaydedildi · toplam ' + res.length);
     };
@@ -1117,7 +1541,10 @@
       rm.hidden = true;
       if (cam) {
         cam.current = null;
+        resetAutoBurst();
+        updateCornerHud([false, false, false, false], 0);
         cam.paused = false;
+        camLoop();
       }
     };
 
@@ -1168,6 +1595,7 @@
     renderRes();
   };
 
+  $('#torch').onclick = toggleTorch;
   $('#cls').onclick = closeCam;
 
   /* ---- Dosyadan Okuma ---- */
@@ -1191,7 +1619,7 @@
       for (let q = 0; q < im.length; q++) {
         const bmp = im[q];
         if (bmp.width * bmp.height > MAX_IMAGE_PIXELS) { bad++; bmp.close?.(); continue; }
-        const r = readSheet(bmp, bmp.width, bmp.height, 1800, n);
+        const r = readSheet(bmp, bmp.width, bmp.height, 2600, n);
         bmp.close?.();
         if (r.ok) {
           ok++;
@@ -1209,8 +1637,23 @@
   const pick = cb => { fcb = cb; $('#fi').click(); };
 
   /* ---- Cevap Anahtarı (Optik Kağıt ile Birebir Sütun Dizilimi) ---- */
-  const setKey = a => {
+  const setKey = (a, meta = null) => {
+    keyImgOpen = false;
     keys[n] = Array.from({ length: n }, (_, i) => Q.slice(0, O).includes(a[i]) ? a[i] : '');
+    if (meta && meta.snap && meta.pr && meta.L) {
+      keyMeta[n] = {
+        n,
+        snap: meta.snap,
+        pr: meta.pr,
+        L: meta.L,
+        P: meta.P,
+        T: meta.T || T,
+        O: meta.O || O,
+        P_area: meta.P_area || P
+      };
+    } else {
+      delete keyMeta[n];
+    }
     saveState();
     refresh();
     msg('Cevap anahtarı güncellendi');
@@ -1250,11 +1693,12 @@
       kg.append(col);
     }
     $('#kc').textContent = k.filter(Boolean).length + ' / ' + n + ' işaretli';
+    renderKeyPreview();
   }
 
-  $('#kcam').onclick = () => camStart(a => setKey(a), false);
-  $('#kfile').onclick = () => { let d = 0; pick(a => { if (!d++) setKey(a); }); };
-  $('#kclr').onclick = () => { keys[n] = Array(n).fill(''); saveState(); kgrid(); msg('Cevap anahtarı temizlendi'); };
+  $('#kcam').onclick = () => camStart((a, meta) => setKey(a, meta), false);
+  $('#kfile').onclick = () => { let d = 0; pick((a, _nm, r) => { if (!d++) setKey(a, r); }); };
+  $('#kclr').onclick = () => { keys[n] = Array(n).fill(''); delete keyMeta[n]; saveState(); kgrid(); msg('Cevap anahtarı temizlendi'); };
 
   /* ---- Sonuçlar & Puanlama ---- */
   function grade(r) {
@@ -1454,7 +1898,7 @@
       return;
     }
     try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('omr'); localStorage.removeItem('omri'); } catch (_) {}
-    keys = Object.create(null); I = Object.create(null); res = []; applyTheme('auto');
+    keys = Object.create(null); keyMeta = Object.create(null); I = Object.create(null); res = []; applyTheme('auto');
     document.querySelectorAll('#info input').forEach(i => { i.value = ''; });
     $('#hd').checked = false; $('#info').hidden = false;
     resetArmed = false; $('#rst').textContent = 'Tüm Yerel Verileri Sıfırla'; $('#vm').hidden = true;

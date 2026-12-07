@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <meta name="referrer" content="no-referrer">
-  <title>Optik Oku · v1.27.0</title>
+  <title>Optik Oku · v1.38.0</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +16,7 @@
     <div class="brand">
       <img src="icon.svg" class="logo" alt="" width="32" height="32">
       <h1>Optik Oku</h1>
-      <button type="button" class="ver" id="vbtn" title="Sürüm notları ve veri yönetimi">v1.27.0</button>
+      <button type="button" class="ver" id="vbtn" title="Sürüm notları ve veri yönetimi">v1.38.0</button>
       <button type="button" class="thm-btn" id="thm" title="Açık / Koyu tema değiştir">🌓 Sistem</button>
     </div>
     <div class="ctrls">
@@ -107,17 +107,20 @@
 
     <!-- Cevap Anahtarı Sorular Bölümü (Varsayılan Kapalı) -->
     <div class="panel acc-panel" id="kg-panel">
-      <div class="acc-head" data-acc="kg-body" role="button" tabindex="0" aria-expanded="false" aria-controls="kg-body">
+      <div class="acc-head" data-acc="kg-body" role="button" tabindex="0" aria-expanded="true" aria-controls="kg-body">
         <div class="acc-title">
           <h2>Cevap Anahtarı Soruları</h2>
           <p class="m">Soru numaralarına göre doğru seçenekleri elle işaretleyin veya kontrol edin.</p>
         </div>
         <span class="acc-btn" aria-hidden="true">▼</span>
       </div>
-      <div class="acc-body" id="kg-body" hidden>
+      <div class="acc-body" id="kg-body">
         <div id="kg"></div>
       </div>
     </div>
+
+    <!-- Okunan Cevap Anahtarı Kağıdı Resmi (Varsayılan Gizli, En Altta) -->
+    <div id="kpv"></div>
   </section>
 
   <!-- OKUMA & PUANLAMA SEKME -->
@@ -149,12 +152,13 @@
 <div class="modal" id="vm" hidden role="dialog" aria-modal="true">
   <div class="mb">
     <div class="modal-head">
-      <h2>Optik Oku · Sürüm v1.27.0</h2>
+      <h2>Optik Oku · Sürüm v1.38.0</h2>
       <span class="badge">Şema v2</span>
     </div>
     <p class="m">Tüm optik işaretleme ve puanlama işlemleri cihazınızda çevrimdışı gerçekleşir; hiçbir görüntü veya öğrenci verisi sunucuya gönderilmez.</p>
     <ul class="vlist">
-      <li><b>v1.27.0:</b> Kamera okuma modeli sadeleştirildi (tek geçişli hızlı algılama + canlı köşe/şık rehberi + tek tuşla yakalama). Katlanabilir paneller, tembel yazdırma oluşturma, PDF sıkıştırma bombası koruması ve CSV formül enjeksiyon koruması eklendi.</li>
+      <li><b>v1.38.0:</b> Telefon kamerası köşe yakalama kutuları genişletildi; çoklu adaptif eşikleme ve perspektif tutarlılık filtresi ile düşük ışıkta/gölgede köşe ve baloncuk okuma doğruluğu artırıldı.</li>
+      <li><b>v1.29.0:</b> Boş baloncuklarda yanlış pozitif algılamayı azaltan kararma eşiği, flaş/ışık (torch) desteği ve perspektif kırpma eklendi.</li>
     </ul>
     <div class="row">
       <button type="button" id="exp">Ayar ve Anahtarları Yedekle (JSON)</button>
@@ -168,11 +172,24 @@
 <div id="cam" hidden>
   <div id="ct-top">
     <span id="ct">Kamera hazırlanıyor…</span>
-    <button type="button" id="cls">Kapat</button>
+    <div class="cam-top-acts">
+      <button type="button" id="torch" hidden aria-pressed="false" title="Kamera ışığını aç veya kapat">🔦 Işık</button>
+      <button type="button" id="cls">Kapat</button>
+    </div>
   </div>
-  <canvas id="cv"></canvas>
-  <div id="cb">
-    <button type="button" class="p" id="cap" disabled>Formu Yakala</button>
+  <div class="cam-stage">
+    <canvas id="cv"></canvas>
+    <div class="cam-hud" id="cam-hud" aria-hidden="true">
+      <div class="cam-frame" id="cam-frame">
+        <div class="czone tl" data-cz="0"><span class="csq"></span></div>
+        <div class="czone tr" data-cz="1"><span class="csq"></span></div>
+        <div class="czone br" data-cz="2"><span class="csq"></span></div>
+        <div class="czone bl" data-cz="3"><span class="csq"></span></div>
+        <div class="cam-prog-wrap">
+          <div class="cam-prog-bar" id="cam-prog"></div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 

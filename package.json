@@ -1,6 +1,6 @@
 {
   "name": "optik-oku",
-  "version": "1.27.0",
+  "version": "1.29.0",
   "description": "Çevrimdışı Optik Form Üretici ve Okuyucu",
   "private": true,
   "scripts": {
