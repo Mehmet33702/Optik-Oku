@@ -969,20 +969,21 @@ button.det-btn:hover:not(:disabled) {
 .sheet-annotate {
   background: var(--c);
   border: 1px solid var(--l);
-  border-radius: 10px;
-  padding: 6px;
+  border-radius: 8px;
+  padding: 2px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: 4px;
+  width: 100%;
 }
 
 .sheet-annotate canvas {
   width: 100%;
-  max-width: none;
+  max-width: 100%;
   height: auto;
-  border-radius: 6px;
-  border: 1px solid var(--l);
+  border-radius: 5px;
+  border: 0;
   background: var(--c2);
   display: block;
 }
@@ -1379,6 +1380,10 @@ button.det-btn:hover:not(:disabled) {
 @media (max-width: 420px) {
   .card-top {
     flex-wrap: wrap;
+  }
+
+  .card {
+    padding: 10px 8px;
   }
 
   .card-top input {

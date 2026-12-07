@@ -721,14 +721,14 @@
 
   function getCornerBoundsMm(formType, qCount) {
     if (formType === 'm') {
-      return { minX: 4.5, maxX: 101.5, minY: 4.5, maxY: 90.0 };
+      return { minX: 5.5, maxX: 100.5, minY: 5.5, maxY: 89.5 };
     }
     const sc = sheetCorners(qCount);
     const xs = [sc.tl[0], sc.tr[0], sc.br[0], sc.bl[0]];
     const ys = [sc.tl[1], sc.tr[1], sc.br[1], sc.bl[1]];
-    const padX = 5.5;
-    const padTop = 6.5;
-    const padBot = 5.5;
+    const padX = 3.5;
+    const padTop = 5.5;
+    const padBot = 4.0;
     return {
       minX: Math.max(0, Math.min(...xs) - padX),
       maxX: Math.min(210, Math.max(...xs) + padX),
