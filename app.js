@@ -674,14 +674,23 @@
 
     const L = lay(qCount), ans = new Array(qCount), scores = new Array(O), fills = new Array(O);
     for (let i = 0; i < qCount; i++) {
-      let pa = 0, pc = 0;
+      // Satır arka plan parlaklığını boş şıkların dış/yan örneklerinden ve şıklar arası boşluklardan hesapla
+      const bgSamples = [];
       for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
         const gapX = j < O - 1 ? a + L.sp * 0.5 : a - L.sp * 0.5;
         const dGap = disc(gapX, b, Math.min(1.0, 0.7 * Math.max(0.7, L.sp * 0.5 - L.r * 0.6)));
-        if (dGap > 20) { pa += dGap; pc++; }
+        if (dGap > 25) bgSamples.push(dGap);
+        const dTop = disc(a, b - L.r * 1.45, Math.max(0.6, L.r * 0.32));
+        if (dTop > 25) bgSamples.push(dTop);
+        const dBot = disc(a, b + L.r * 1.45, Math.max(0.6, L.r * 0.32));
+        if (dBot > 25) bgSamples.push(dBot);
       }
-      pa = Math.max(pc ? pa / pc : 220, 1);
+      bgSamples.sort((x, y) => x - y);
+      // En koyu/gölgeli uç örnekleri ayıklayıp üst/medyan parlaklığı baz al
+      const trimStart = Math.floor(bgSamples.length * 0.25);
+      const validBg = bgSamples.slice(trimStart);
+      const pa = Math.max(validBg.length ? validBg.reduce((s, v) => s + v, 0) / validBg.length : 220, 1);
 
       let mx = 0, second = 0, sumAll = 0, mxIdx = 0;
       for (let j = 0; j < O; j++) {
@@ -702,9 +711,9 @@
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
       const mxFill = fills[mxIdx] || 0;
-      const minDark = fastPreview ? .23 : .21;
-      const minContrast = fastPreview ? .095 : .082;
-      const clearlyShaded = mx >= (fastPreview ? .19 : .175) && contrast >= (fastPreview ? .105 : .092) && mxFill >= 0.42;
+      const minDark = fastPreview ? .25 : .23;
+      const minContrast = fastPreview ? .115 : .105;
+      const clearlyShaded = mx >= (fastPreview ? .22 : .20) && contrast >= (fastPreview ? .125 : .115) && mxFill >= 0.52;
 
       if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
       else if (mx >= .36 && second >= .28 && (mx - second) < .06) ans[i] = '*';
@@ -809,6 +818,8 @@
     }
 
     const boundsMm = getCornerBoundsMm(formType, qCount);
+    boundsMm.maxX = Math.min(paperW, boundsMm.maxX + 1.5);
+    boundsMm.maxY = Math.min(paperH, boundsMm.maxY + 1.5);
     const invScale = 1 / pxPerMm;
     for (let dy = 0; dy < outH; dy++) {
       const mmY = dy * invScale;
@@ -886,15 +897,29 @@
         ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
         : [[scItem.tl[0], scItem.tl[1], 10.5], [scItem.tr[0], scItem.tr[1], 8.2], [scItem.br[0], scItem.br[1], 8.2], [scItem.bl[0], scItem.bl[1], 8.2]];
 
-      corners.forEach(([mx, my, sz]) => {
+      corners.forEach(([mx, my, sz], cIdx) => {
         const half = (sz * pxPerMm) / 2;
-        const cxp = (mx - offsetX) * pxPerMm;
-        const cyp = (my - offsetY) * pxPerMm;
-        ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
-        ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
+        let cxp = (mx - offsetX) * pxPerMm;
+        let cyp = (my - offsetY) * pxPerMm;
+        if (item.P && item.P[cIdx]) {
+          // Gerçek algılanan köşeyi düzeltilmiş (mm -> px) uzayda da kontrol edip dışarı taşmamasını sağla
+          const gItem = geo(item.n);
+          const camToMm = homog(item.P.map(p => [p.x, p.y]), gItem.mk);
+          const [mmAx, mmAy] = camToMm(item.P[cIdx].x, item.P[cIdx].y);
+          const ax = (mmAx - offsetX) * pxPerMm;
+          const ay = (mmAy - offsetY) * pxPerMm;
+          if (ax >= 0 && ay >= 0 && ax <= c.width && ay <= c.height) {
+            cxp = ax;
+            cyp = ay;
+          }
+        }
+        const x0 = Math.max(0, Math.min(c.width - half * 2, cxp - half));
+        const y0 = Math.max(0, Math.min(c.height - half * 2, cyp - half));
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.18)';
+        ctx.fillRect(x0, y0, half * 2, half * 2);
         ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
         ctx.strokeStyle = '#2563eb';
-        ctx.strokeRect(cxp - half, cyp - half, half * 2, half * 2);
+        ctx.strokeRect(x0, y0, half * 2, half * 2);
       });
       ctx.restore();
 
@@ -1085,15 +1110,28 @@
       ? [[9, 9, 9], [97.5, 9, 7], [97.5, 86.5, 7], [9, 86.5, 7]]
       : [[scItem.tl[0], scItem.tl[1], 10.5], [scItem.tr[0], scItem.tr[1], 8.2], [scItem.br[0], scItem.br[1], 8.2], [scItem.bl[0], scItem.bl[1], 8.2]];
 
-    corners.forEach(([mx, my, sz]) => {
+    corners.forEach(([mx, my, sz], cIdx) => {
       const half = (sz * pxPerMm) / 2;
-      const cxp = (mx - kOffX) * pxPerMm;
-      const cyp = (my - kOffY) * pxPerMm;
-      ctx.fillStyle = 'rgba(37, 99, 235, 0.16)';
-      ctx.fillRect(cxp - half, cyp - half, half * 2, half * 2);
+      let cxp = (mx - kOffX) * pxPerMm;
+      let cyp = (my - kOffY) * pxPerMm;
+      if (meta.P && meta.P[cIdx]) {
+        const gMeta = geo(totalQ);
+        const camToMm = homog(meta.P.map(p => [p.x, p.y]), gMeta.mk);
+        const [mmAx, mmAy] = camToMm(meta.P[cIdx].x, meta.P[cIdx].y);
+        const ax = (mmAx - kOffX) * pxPerMm;
+        const ay = (mmAy - kOffY) * pxPerMm;
+        if (ax >= 0 && ay >= 0 && ax <= c.width && ay <= c.height) {
+          cxp = ax;
+          cyp = ay;
+        }
+      }
+      const x0 = Math.max(0, Math.min(c.width - half * 2, cxp - half));
+      const y0 = Math.max(0, Math.min(c.height - half * 2, cyp - half));
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.18)';
+      ctx.fillRect(x0, y0, half * 2, half * 2);
       ctx.lineWidth = Math.max(2.5, pxPerMm * 0.6);
       ctx.strokeStyle = '#2563eb';
-      ctx.strokeRect(cxp - half, cyp - half, half * 2, half * 2);
+      ctx.strokeRect(x0, y0, half * 2, half * 2);
     });
     ctx.restore();
 
