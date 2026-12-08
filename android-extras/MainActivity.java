@@ -310,6 +310,15 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                if ("application/json".equals(safeMime)) {
+                    if (bytes.length == 0 || bytes.length > 512 * 1024) {
+                        throw new IllegalArgumentException("Geçersiz yedek boyutu");
+                    }
+                    String jsonCheck = new String(bytes, java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (!jsonCheck.startsWith("{") || !jsonCheck.endsWith("}")) {
+                        throw new IllegalArgumentException("Geçersiz JSON yedek biçimi");
+                    }
+                }
                 final String finalName = cleanName;
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
