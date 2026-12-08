@@ -696,12 +696,12 @@
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
       const mxFill = fills[mxIdx] || 0;
-      const minDark = fastPreview ? .16 : .14;
-      const minContrast = fastPreview ? .058 : .048;
-      const clearlyShaded = mx >= (fastPreview ? .13 : .115) && contrast >= (fastPreview ? .075 : .065) && mxFill >= 0.25;
+      const minDark = fastPreview ? .23 : .21;
+      const minContrast = fastPreview ? .095 : .082;
+      const clearlyShaded = mx >= (fastPreview ? .19 : .175) && contrast >= (fastPreview ? .105 : .092) && mxFill >= 0.42;
 
       if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
-      else if (mx >= .34 && second >= .25 && (mx - second) < .065) ans[i] = '*';
+      else if (mx >= .36 && second >= .28 && (mx - second) < .06) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -721,20 +721,30 @@
   }
 
   function getCornerBoundsMm(formType, qCount) {
+    // Köşe karelerinin dış kenarından yaklaşık 1.0 mm uzaklıktan kırp
+    const marginMm = 1.0;
     if (formType === 'm') {
-      return { minX: 6.2, maxX: 100.3, minY: 6.2, maxY: 89.3 };
+      const halfBig = 3.75;
+      const halfSmall = 2.75;
+      return {
+        minX: Math.max(0, 9 - halfBig - marginMm),
+        maxX: Math.min(105, 97.5 + halfSmall + marginMm),
+        minY: Math.max(0, 9 - halfBig - marginMm),
+        maxY: Math.min(90, 86.5 + halfSmall + marginMm)
+      };
     }
     const sc = sheetCorners(qCount);
-    const xs = [sc.tl[0], sc.tr[0], sc.br[0], sc.bl[0]];
-    const ys = [sc.tl[1], sc.tr[1], sc.br[1], sc.bl[1]];
-    const padX = 2.0;
-    const padTop = 3.5;
-    const padBot = 2.5;
+    const halfTl = 4.5;
+    const halfOther = 3.4;
+    const leftOuter = sc.tl[0] - halfTl;
+    const rightOuter = sc.tr[0] + halfOther;
+    const topOuter = Math.min(sc.tl[1] - halfTl, sc.tr[1] - halfOther);
+    const botOuter = Math.max(sc.bl[1] + halfOther, sc.br[1] + halfOther);
     return {
-      minX: Math.max(0, Math.min(...xs) - padX),
-      maxX: Math.min(210, Math.max(...xs) + padX),
-      minY: Math.max(0, Math.min(...ys) - padTop),
-      maxY: Math.min(297, Math.max(...ys) + padBot)
+      minX: Math.max(0, leftOuter - marginMm),
+      maxX: Math.min(210, rightOuter + marginMm),
+      minY: Math.max(0, topOuter - marginMm),
+      maxY: Math.min(297, botOuter + marginMm)
     };
   }
 
@@ -1193,45 +1203,62 @@
 
   function evaluateCornerAlignment(r) {
     if (!r || !r.ok || !r.P || r.P.length !== 4) {
-      return { hits: [false, false, false, false], count: 0, allAligned: false };
+      return { hits: [false, false, false, false], count: 0, inBoxes: false, straight: false, allAligned: false };
     }
-    const frameEl = $('#cam-frame');
     const cvRect = cv.getBoundingClientRect();
-    const frRect = frameEl ? frameEl.getBoundingClientRect() : null;
+    const zoneEls = Array.from(document.querySelectorAll('#cam-hud .czone'));
 
-    if (!frRect || !cvRect.width || !cvRect.height || !r.W || !r.H) {
-      return { hits: [true, true, true, true], count: 4, allAligned: true };
+    if (!cvRect.width || !cvRect.height || !r.W || !r.H || zoneEls.length !== 4) {
+      return { hits: [true, true, true, true], count: 4, inBoxes: true, straight: true, allAligned: true };
     }
 
     const scale = Math.max(cvRect.width / r.W, cvRect.height / r.H);
     const offX = cvRect.left + (cvRect.width - r.W * scale) * 0.5;
     const offY = cvRect.top + (cvRect.height - r.H * scale) * 0.5;
 
-    const zoneW = Math.min(172, Math.max(116, frRect.width * 0.36));
-    const zoneH = Math.min(172, Math.max(116, frRect.height * 0.24));
-    const topOff = frRect.top + frRect.height * 0.06;
-    const botOff = frRect.bottom - frRect.height * 0.10;
-    const leftOff = frRect.left + frRect.width * 0.04;
-    const rightOff = frRect.right - frRect.width * 0.04;
-    const targets = [
-      [leftOff + zoneW * 0.5, topOff + zoneH * 0.5],
-      [rightOff - zoneW * 0.5, topOff + zoneH * 0.5],
-      [rightOff - zoneW * 0.5, botOff - zoneH * 0.5],
-      [leftOff + zoneW * 0.5, botOff - zoneH * 0.5]
-    ];
-
-    const tolX = Math.max(92, zoneW * 0.75);
-    const tolY = Math.max(92, zoneH * 0.75);
-
     const hits = r.P.map((pt, idx) => {
+      const zRect = zoneEls[idx].getBoundingClientRect();
       const sx = offX + pt.x * scale;
       const sy = offY + pt.y * scale;
-      const [tx, ty] = targets[idx];
-      return Math.abs(sx - tx) <= tolX && Math.abs(sy - ty) <= tolY;
+      const padX = Math.max(14, zRect.width * 0.25);
+      const padY = Math.max(14, zRect.height * 0.25);
+      return sx >= zRect.left - padX && sx <= zRect.right + padX
+          && sy >= zRect.top - padY && sy <= zRect.bottom + padY;
     });
 
+    // Kağıdın düz/paralel duruş kontrolü (üst-alt ve sol-sağ kenar paralelliği ve diklik)
+    const [tl, tr, br, bl] = r.P;
+    const topDx = tr.x - tl.x, topDy = tr.y - tl.y;
+    const botDx = br.x - bl.x, botDy = br.y - bl.y;
+    const leftDx = bl.x - tl.x, leftDy = bl.y - tl.y;
+    const rightDx = br.x - tr.x, rightDy = br.y - tr.y;
+
+    const wTop = Math.hypot(topDx, topDy);
+    const wBot = Math.hypot(botDx, botDy);
+    const hLeft = Math.hypot(leftDx, leftDy);
+    const hRight = Math.hypot(rightDx, rightDy);
+
+    const widthRatioDiff = Math.abs(wTop - wBot) / Math.max(1, Math.max(wTop, wBot));
+    const heightRatioDiff = Math.abs(hLeft - hRight) / Math.max(1, Math.max(hLeft, hRight));
+
+    const topAngle = Math.atan2(topDy, topDx);
+    const botAngle = Math.atan2(botDy, botDx);
+    const leftAngle = Math.atan2(leftDy, leftDx);
+    const rightAngle = Math.atan2(rightDy, rightDx);
+
+    const horizSkew = Math.max(Math.abs(topAngle), Math.abs(botAngle), Math.abs(topAngle - botAngle));
+    const vertTilt = Math.abs((leftAngle - Math.PI * 0.5));
+    const sideSkew = Math.abs(leftAngle - rightAngle);
+
+    const straight = widthRatioDiff <= 0.16
+      && heightRatioDiff <= 0.16
+      && horizSkew <= 0.16
+      && vertTilt <= 0.22
+      && sideSkew <= 0.16;
+
     const count = hits.filter(Boolean).length;
-    return { hits, count, allAligned: count === 4 };
+    const inBoxes = count === 4;
+    return { hits, count, inBoxes, straight, allAligned: inBoxes && straight };
   }
 
   function updateCornerHud(hits, progressRatio = 0) {
@@ -1290,7 +1317,7 @@
       bestResult: null,
       bestSharpness: -1,
       stableCount: 0,
-      requiredStable: 1,
+      requiredStable: 3,
       prevCorners: null,
       timer: null,
       track,
@@ -1304,7 +1331,7 @@
     torchBtn.textContent = '🔦 Işık';
 
     updateCornerHud([false, false, false, false], 0);
-    $('#ct').textContent = 'Kağıdın 4 köşesini yeşil tolerans kutularına getirin…';
+    $('#ct').textContent = 'Köşe karelerini 4 köşe kutucuğunun içine getirin…';
     $('#cam').hidden = false;
     camLoop();
   }
@@ -1415,10 +1442,14 @@
         drawCamOverlay(r, align.allAligned);
         cam.current = r;
 
-        if (!align.allAligned) {
+        if (!align.inBoxes) {
           resetAutoBurst();
           updateCornerHud(align.hits, 0);
-          $('#ct').textContent = `4 köşeyi yeşil kutuların içine getirin (${align.count}/4)`;
+          $('#ct').textContent = `Köşe karelerini kutucuklara getirin (${align.count}/4)`;
+        } else if (!align.straight) {
+          resetAutoBurst();
+          updateCornerHud(align.hits, 0.15);
+          $('#ct').textContent = 'Köşeler kutucukta · kağıdı düz ve paralel hizalayın…';
         } else {
           let jitter = 0;
           if (cam.prevCorners && cam.prevCorners.length === 4) {
@@ -1429,29 +1460,36 @@
           }
           cam.prevCorners = r.P.map(pt => ({ x: pt.x, y: pt.y }));
 
-          const maxJitter = Math.max(24, r.W * 0.035);
+          const maxJitter = Math.max(14, r.W * 0.02);
           if (jitter > maxJitter) {
             cam.stableCount = 0;
             cam.bestSharpness = -1;
             cam.bestResult = null;
             updateCornerHud(align.hits, 0.25);
-            $('#ct').textContent = 'Köşeler hizalandı · sabit tutun…';
+            $('#ct').textContent = 'Kağıt düz · netleşmesi için sabit tutun…';
           } else {
             const sharpness = computeFrameSharpness(v, v.videoWidth, v.videoHeight);
-            const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1750, n, false);
-            if (hiRes.ok && sharpness >= cam.bestSharpness) {
-              cam.bestSharpness = sharpness;
-              cam.bestResult = hiRes;
-            }
-            cam.stableCount++;
-            const ratio = cam.stableCount / cam.requiredStable;
-            updateCornerHud(align.hits, ratio);
-            const marked = (hiRes.ok ? hiRes.a : r.a).filter(Boolean).length;
-            $('#ct').textContent = `Okunuyor… (${marked}/${n} işaret)`;
+            const minSharpness = 3.2;
+            if (sharpness < minSharpness) {
+              updateCornerHud(align.hits, Math.min(0.45, (cam.stableCount + 0.5) / cam.requiredStable));
+              $('#ct').textContent = 'Görüntü netleştiriliyor · sabit tutun…';
+            } else {
+              const hiRes = readSheet(v, v.videoWidth, v.videoHeight, 1800, n, false);
+              if (hiRes.ok && sharpness >= cam.bestSharpness) {
+                cam.bestSharpness = sharpness;
+                cam.bestResult = hiRes;
+              }
+              if (hiRes.ok) {
+                cam.stableCount++;
+              }
+              const ratio = cam.stableCount / cam.requiredStable;
+              updateCornerHud(align.hits, ratio);
+              $('#ct').textContent = `Düz ve net · çekiliyor ve okunuyor (${Math.min(cam.stableCount, cam.requiredStable)}/${cam.requiredStable})`;
 
-            if (cam.stableCount >= cam.requiredStable && cam.bestResult) {
-              triggerAutoCapture(cam.bestResult);
-              return;
+              if (cam.stableCount >= cam.requiredStable && cam.bestResult) {
+                triggerAutoCapture(cam.bestResult);
+                return;
+              }
             }
           }
         }
