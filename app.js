@@ -777,7 +777,7 @@
   }
 
   /* ---- Kağıt Dışını Kırpma (Perspektif Düzeltme) & Doğru/Yanlış Görsel İşaretleme ---- */
-  function warpPaperSnapshot(snap, pr, formType, qCount = n) {
+  function warpPaperSnapshot(snap, pr, formType, qCount = n, corners = null) {
     const paperW = formType === 'm' ? 105 : 210;
     const paperH = formType === 'm' ? 90 : 297;
     const pxPerMm = formType === 'm' ? 7 : 5;
@@ -795,6 +795,13 @@
     const outImg = outCtx.createImageData(outW, outH);
     const dst = outImg.data;
 
+    // Doğrudan 4 köşe noktasından (mm -> kamera px) homografi kur (pr terslenmeye çalışıldığında oluşan kaymayı önler)
+    const G = geo(qCount);
+    let mapMmToCam = pr;
+    if (corners && Array.isArray(corners) && corners.length === 4 && G && G.mk && G.mk.length === 4) {
+      mapMmToCam = homog(G.mk, corners.map(p => [p.x, p.y]));
+    }
+
     const boundsMm = getCornerBoundsMm(formType, qCount);
     const invScale = 1 / pxPerMm;
     for (let dy = 0; dy < outH; dy++) {
@@ -809,7 +816,7 @@
           dst[dstOff + 3] = 255;
           continue;
         }
-        const [sx, sy] = pr(mmX, mmY);
+        const [sx, sy] = mapMmToCam(mmX, mmY);
         const ix = sx | 0;
         const iy = sy | 0;
         if (ix >= 0 && iy >= 0 && ix < sw - 1 && iy < sh - 1) {
@@ -862,7 +869,7 @@
     const optCount = item.O || O;
 
     if (item.snap && item.pr && item.L) {
-      const { canvas: c, pxPerMm, offsetX = 0, offsetY = 0 } = warpPaperSnapshot(item.snap, item.pr, formType, item.n);
+      const { canvas: c, pxPerMm, offsetX = 0, offsetY = 0 } = warpPaperSnapshot(item.snap, item.pr, formType, item.n, item.P);
       const ctx = c.getContext('2d');
       const rad = Math.max(5, item.L.r * pxPerMm * 1.08);
 
@@ -1062,7 +1069,7 @@
     const formType = meta.T || T;
     const optCount = meta.O || O;
     const totalQ = meta.n || n;
-    const { canvas: c, pxPerMm, offsetX: kOffX = 0, offsetY: kOffY = 0 } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ);
+    const { canvas: c, pxPerMm, offsetX: kOffX = 0, offsetY: kOffY = 0 } = warpPaperSnapshot(meta.snap, meta.pr, formType, totalQ, meta.P);
     const ctx = c.getContext('2d');
     const rad = Math.max(5, meta.L.r * pxPerMm * 1.08);
 
@@ -1387,27 +1394,6 @@
   function drawCamOverlay(r, allAligned) {
     const [a, b] = r.pr(0, 0), [c, d] = r.pr(10, 0);
     const scale = Math.hypot(c - a, d - b) / 10;
-
-    // Kağıt üzerindeki 4 köşeyi L şeklinde çizgilerle vurgula (kutu/dolgu yok)
-    if (r.P && r.P.length === 4) {
-      const cxCenter = (r.P[0].x + r.P[1].x + r.P[2].x + r.P[3].x) * 0.25;
-      const cyCenter = (r.P[0].y + r.P[1].y + r.P[2].y + r.P[3].y) * 0.25;
-      cx.save();
-      cx.lineCap = 'round';
-      cx.lineWidth = Math.max(3, scale * 0.52);
-      cx.strokeStyle = '#22c55e';
-      r.P.forEach((p, idx) => {
-        const arm = Math.max(14, Math.round((idx === 0 ? 6.8 : 5.4) * scale));
-        const dx = p.x >= cxCenter ? 1 : -1;
-        const dy = p.y >= cyCenter ? 1 : -1;
-        cx.beginPath();
-        cx.moveTo(p.x - dx * arm, p.y);
-        cx.lineTo(p.x, p.y);
-        cx.lineTo(p.x, p.y - dy * arm);
-        cx.stroke();
-      });
-      cx.restore();
-    }
 
     r.a.forEach((v, i) => {
       for (let j = 0; j < O; j++) {
