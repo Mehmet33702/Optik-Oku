@@ -440,14 +440,58 @@ section {
   justify-content: flex-end;
 }
 
-#info {
+#info.info-2col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.info-col {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+
+.info-fld {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.info-fld span {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--m);
+  width: 118px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 #info input {
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
+}
+
+textarea {
+  font: inherit;
+  color: var(--t);
+  border: 1px solid var(--l);
+  background: var(--c);
+  border-radius: 10px;
+  padding: 9px 12px;
+  width: 100%;
+  resize: vertical;
+  min-height: 76px;
+}
+
+textarea:focus,
+#info input:focus {
+  outline: none;
+  border-color: var(--b);
 }
 
 .chk {
@@ -1274,6 +1318,20 @@ button.det-btn:hover:not(:disabled) {
 
   .ctrls {
     grid-template-columns: 1fr 1fr;
+  }
+
+  #info.info-2col {
+    grid-template-columns: 1fr;
+  }
+
+  .info-fld {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .info-fld span {
+    width: auto;
   }
 
   .act-grid {

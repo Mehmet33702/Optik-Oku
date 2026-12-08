@@ -36,10 +36,11 @@
 
   /* ---- Girdi & Nesne Temizleme Yardımcıları ---- */
   function cleanText(val, maxLen = 80, allowNewline = false) {
-    const s = String(val ?? '');
+    if (typeof val !== 'string' && typeof val !== 'number') return '';
+    const s = String(val);
     const re = allowNewline
-      ? /[\x00-\x09\x0B-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g
-      : /[\x00-\x09\x0B-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g;
+      ? /[\x00-\x09\x0B-\x1F\x7F\u202A-\u202E\u2066-\u2069<>]/g
+      : /[\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069<>]/g;
     return s.replace(re, '').slice(0, maxLen);
   }
 
@@ -1722,6 +1723,74 @@
     renderKeyPreview();
   }
 
+  function parseBulkAnswerText(rawText) {
+    if (typeof rawText !== 'string') return { applied: 0, outOfRange: 0 };
+    const bounded = rawText.slice(0, 8000);
+    const validOpts = Q.slice(0, O);
+    const kArr = key();
+    let applied = 0;
+    let outOfRange = 0;
+    const text = bounded.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I');
+
+    // Bitişik veya ayrık numaralı biçimler: "1)a2)b", "1-a2-b", "3a4b", "3a 4b", "1- C, 2- A,", "1. C", "1:C"
+    const pairRe = /(\d{1,3})\s*[-.:)\s]*([A-E])(?=$|[^A-ZÇĞİÖŞÜ])/g;
+    let m;
+    let iter = 0;
+    while ((m = pairRe.exec(text)) !== null && iter++ < 500) {
+      const qNum = Number(m[1]);
+      const ans = m[2];
+      if (Number.isInteger(qNum) && qNum >= 1 && qNum <= n) {
+        if (validOpts.includes(ans)) {
+          kArr[qNum - 1] = ans;
+          applied++;
+        }
+      } else {
+        outOfRange++;
+      }
+    }
+
+    // Numaralı eşleşme yoksa düz harf dizisi ("abcd", "CABD") veya ayraçlı şık listesi ("a,b,c,d", "C, A, B, D")
+    if (applied === 0 && outOfRange === 0) {
+      const letters = text.replace(/[^A-E]/g, '');
+      if (letters.length > 0) {
+        const limit = Math.min(n, letters.length);
+        for (let i = 0; i < limit; i++) {
+          if (validOpts.includes(letters[i])) {
+            kArr[i] = letters[i];
+            applied++;
+          }
+        }
+        if (letters.length > n) {
+          outOfRange = letters.length - n;
+        }
+      }
+    }
+
+    return { applied, outOfRange };
+  }
+
+  const applyBulkPaste = () => {
+    const box = $('#kpaste-txt');
+    if (!box) return;
+    const raw = box.value.trim();
+    if (!raw) {
+      msg('Lütfen önce cevap metnini yapıştırın');
+      return;
+    }
+    const { applied, outOfRange } = parseBulkAnswerText(raw);
+    if (!applied) {
+      msg(`Geçerli cevap bulunamadı (1–${n} arası ve ${Q.slice(0, O).join('/')} şıkları olmalı)`);
+      return;
+    }
+    delete keyMeta[n];
+    saveState();
+    refresh();
+    msg(`${applied} sorunun cevabı işaretlendi` + (outOfRange ? ` (${outOfRange} soru ${n} sınırının dışında)` : ''));
+  };
+
+  if ($('#kpaste-apply')) $('#kpaste-apply').onclick = applyBulkPaste;
+  if ($('#kpaste-clr')) $('#kpaste-clr').onclick = () => { const box = $('#kpaste-txt'); if (box) box.value = ''; };
+
   $('#kcam').onclick = () => camStart((a, meta) => setKey(a, meta), false);
   $('#kfile').onclick = () => { let d = 0; pick((a, _nm, r) => { if (!d++) setKey(a, r); }); };
   $('#kclr').onclick = () => { keys[n] = Array(n).fill(''); delete keyMeta[n]; saveState(); kgrid(); msg('Cevap anahtarı temizlendi'); };
@@ -1891,32 +1960,115 @@
   $('#vbtn').onclick = () => { resetArmed = false; $('#rst').textContent = 'Tüm Yerel Verileri Sıfırla'; $('#vm').hidden = false; };
   $('#vcls').onclick = () => { $('#vm').hidden = true; };
   $('#vm').onclick = e => { if (e.target.id === 'vm') $('#vm').hidden = true; };
-  $('#exp').onclick = () => {
-    dl(new Blob([JSON.stringify({ appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), theme, keys, info: I }, null, 2)], { type: 'application/json' }), `optik-oku-v${APP_VERSION}-yedek.json`);
+  async function computePayloadHash(payloadObj) {
+    if (!window.crypto || !window.crypto.subtle) return '';
+    try {
+      const canonical = JSON.stringify({
+        schemaVersion: payloadObj.schemaVersion,
+        theme: payloadObj.theme,
+        keys: payloadObj.keys,
+        info: payloadObj.info
+      });
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function hasOnlyAllowedKeys(obj, allowedList) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+    return Object.keys(obj).every(k => allowedList.includes(k));
+  }
+
+  $('#exp').onclick = async () => {
+    const safeKeys = sanitizeKeys(keys);
+    const safeInfo = sanitizeInfo(I);
+    const safeTheme = ['auto', 'light', 'dark'].includes(theme) ? theme : 'auto';
+    const payload = {
+      app: 'optik-oku',
+      appVersion: APP_VERSION,
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      theme: safeTheme,
+      keys: safeKeys,
+      info: safeInfo
+    };
+    const integritySha256 = await computePayloadHash(payload);
+    if (integritySha256) payload.integritySha256 = integritySha256;
+    dl(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `optik-oku-v${APP_VERSION}-yedek.json`);
   };
   $('#imp').onclick = () => $('#ji').click();
   $('#ji').onchange = async e => {
     const file = e.target.files[0];
     e.target.value = '';
-    if (!file || file.size > 2 * 1024 * 1024) { msg('Geçersiz veya çok büyük yedek dosyası'); return; }
+    if (!file || file.size === 0 || file.size > 512 * 1024) {
+      msg('Geçersiz veya çok büyük yedek dosyası (maks. 512 KB)');
+      return;
+    }
+    if (file.type && !/^(application\/json|text\/json|text\/plain)$/i.test(file.type)) {
+      msg('Yalnızca JSON biçimindeki yedek dosyaları kabul edilir');
+      return;
+    }
     try {
-      const data = JSON.parse(await file.text(), (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
-      if (data && typeof data === 'object' && !Array.isArray(data)) {
-        if (data.keys) keys = sanitizeKeys(data.keys);
-        if (data.info) I = sanitizeInfo(data.info);
-        if (['auto', 'light', 'dark'].includes(data.theme)) applyTheme(data.theme);
-        saveState();
-        document.querySelectorAll('#info input').forEach(inp => { inp.value = I[inp.dataset.k] || ''; });
-        $('#hd').checked = !!I.hide;
-        $('#info').hidden = !!I.hide;
-        renderForm();
-        refresh();
-        msg('Yedek başarıyla geri yüklendi');
-      } else {
-        msg('Yedek dosya biçimi geçersiz');
+      const rawText = await file.text();
+      if (rawText.length > 512 * 1024) {
+        msg('Yedek dosya boyutu sınırı aşıldı');
+        return;
       }
+      const data = JSON.parse(rawText, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
+      const allowedTopKeys = ['app', 'appVersion', 'schemaVersion', 'exportedAt', 'theme', 'keys', 'info', 'integritySha256'];
+      if (!hasOnlyAllowedKeys(data, allowedTopKeys)) {
+        msg('Yedek dosyasında tanınmayan veya güvensiz alanlar var');
+        return;
+      }
+      if (data.app !== undefined && data.app !== 'optik-oku') {
+        msg('Bu yedek dosyası Optik Oku uygulamasına ait değil');
+        return;
+      }
+      if (data.schemaVersion !== undefined && data.schemaVersion !== SCHEMA_VERSION) {
+        msg('Desteklenmeyen yedek şema sürümü');
+        return;
+      }
+      if (data.keys !== undefined && !hasOnlyAllowedKeys(data.keys, ALLOWED_Q_COUNTS.map(String))) {
+        msg('Yedek dosyasındaki soru anahtarı yapısı geçersiz');
+        return;
+      }
+      if (data.info !== undefined && !hasOnlyAllowedKeys(data.info, [...Object.keys(INFO_LIMITS), 'hide'])) {
+        msg('Yedek dosyasındaki üst başlık alanları geçersiz');
+        return;
+      }
+
+      const nextKeys = data.keys ? sanitizeKeys(data.keys) : Object.create(null);
+      const nextInfo = data.info ? sanitizeInfo(data.info) : Object.create(null);
+      const nextTheme = ['auto', 'light', 'dark'].includes(data.theme) ? data.theme : 'auto';
+
+      if (typeof data.integritySha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.integritySha256)) {
+        const expectedHash = await computePayloadHash({
+          schemaVersion: data.schemaVersion ?? SCHEMA_VERSION,
+          theme: nextTheme,
+          keys: nextKeys,
+          info: nextInfo
+        });
+        if (expectedHash && expectedHash !== data.integritySha256.toLowerCase()) {
+          msg('Yedek dosyası bütünlük doğrulamasından geçemedi (dosya değiştirilmiş veya bozulmuş)');
+          return;
+        }
+      }
+
+      keys = nextKeys;
+      keyMeta = Object.create(null);
+      I = nextInfo;
+      applyTheme(nextTheme);
+      saveState();
+      document.querySelectorAll('#info input').forEach(inp => { inp.value = I[inp.dataset.k] || ''; });
+      $('#hd').checked = !!I.hide;
+      $('#info').hidden = !!I.hide;
+      renderForm();
+      refresh();
+      msg('Yedek doğrulandı ve başarıyla geri yüklendi');
     } catch (_) {
-      msg('Yedek dosyası okunamadı');
+      msg('Yedek dosyası okunamadı veya geçersiz JSON');
     }
   };
   $('#rst').onclick = () => {

@@ -60,13 +60,35 @@
       </div>
       <div class="acc-body" id="hdr-body" hidden>
         <label class="chk m"><input type="checkbox" id="hd"> Üst başlık ve aday bilgi bölümünü tamamen boş bırak</label>
-        <div id="info">
-          <input data-k="k1" maxlength="80" placeholder="Üst başlık (örn. T.C. ... Valiliği)">
-          <input data-k="k2" maxlength="80" placeholder="Alt başlık (örn. ... Müdürlüğü)">
-          <input data-k="ex" maxlength="80" placeholder="Sınav adı">
-          <input data-k="dt" maxlength="40" placeholder="Tarih">
-          <input data-k="tm" maxlength="40" placeholder="Saat">
-          <input data-k="yr" maxlength="60" placeholder="Sınav yeri">
+        <div id="info" class="info-2col">
+          <div class="info-col">
+            <label class="info-fld">
+              <span>Üst Başlık:</span>
+              <input data-k="k1" maxlength="80" placeholder="Örn: T.C. Ordu Valiliği">
+            </label>
+            <label class="info-fld">
+              <span>Alt Başlık:</span>
+              <input data-k="k2" maxlength="80" placeholder="Örn: İl Milli Eğitim Müdürlüğü">
+            </label>
+            <label class="info-fld">
+              <span>Sınav Adı:</span>
+              <input data-k="ex" maxlength="80" placeholder="Örn: Aday Personel Hazırlık Eğitimi">
+            </label>
+          </div>
+          <div class="info-col">
+            <label class="info-fld">
+              <span>Sınav Tarihi:</span>
+              <input data-k="dt" maxlength="40" placeholder="Örn: 12.12.2026">
+            </label>
+            <label class="info-fld">
+              <span>Sınav Başl. Saati:</span>
+              <input data-k="tm" maxlength="40" placeholder="Örn: 15.00">
+            </label>
+            <label class="info-fld">
+              <span>Sınav Yeri:</span>
+              <input data-k="yr" maxlength="60" placeholder="Örn: Atatürk Anadolu Lisesi">
+            </label>
+          </div>
         </div>
         <div class="hdr-foot">
           <button type="button" class="dng sm-btn" id="fclr">Formu Temizle</button>
@@ -102,6 +124,24 @@
         <button type="button" class="p full" id="kcam">Kamerayla Anahtar Oku</button>
         <button type="button" id="kfile">PDF / Görsel Seç</button>
         <button type="button" class="dng" id="kclr">Anahtarı Temizle</button>
+      </div>
+    </div>
+
+    <!-- Toplu Cevap Anahtarı Yapıştırma Alanı (Açılır-Kapanır) -->
+    <div class="panel acc-panel" id="kpaste-panel">
+      <div class="acc-head" data-acc="kpaste-body" role="button" tabindex="0" aria-expanded="false" aria-controls="kpaste-body">
+        <div class="acc-title">
+          <h2>Metinden Toplu Cevap Yükle</h2>
+          <p class="m">Soru-cevap metnini yapıştırarak şıkları otomatik işaretleyin (örn: 1-C 2-C 3-A…).</p>
+        </div>
+        <span class="acc-btn" aria-hidden="true">▼</span>
+      </div>
+      <div class="acc-body" id="kpaste-body" hidden>
+        <textarea id="kpaste-txt" rows="3" maxlength="8000" placeholder="Örn: 1)a2)b, 1-a2-b, 3a4b, 3a 4b, abcd veya a,b,c,d…" aria-label="Toplu cevap anahtarı metni"></textarea>
+        <div class="row">
+          <button type="button" class="p" id="kpaste-apply">Cevapları Aktar</button>
+          <button type="button" class="sm-btn" id="kpaste-clr">Metni Temizle</button>
+        </div>
       </div>
     </div>
 
