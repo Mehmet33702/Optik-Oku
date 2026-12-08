@@ -571,7 +571,13 @@
               const wBot = Math.hypot(P[3].x - P[2].x, P[3].y - P[2].y);
               const hLeft = Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
               const hRight = Math.hypot(P[1].x - P[2].x, P[1].y - P[2].y);
-              if (wTop < W * 0.22 || hLeft < H * 0.22) continue;
+              if (wTop < W * 0.25 || hLeft < H * 0.25) continue;
+
+              // Köşe yönelim doğrulaması: P[0]=Sol-Üst, P[1]=Sağ-Üst, P[2]=Sağ-Alt, P[3]=Sol-Alt
+              const topAngle = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x);
+              const botAngle = Math.atan2(P[2].y - P[3].y, P[2].x - P[3].x);
+              if (Math.abs(topAngle) > 0.42 || Math.abs(botAngle) > 0.42) continue;
+              if (P[1].x <= P[0].x || P[2].x <= P[3].x || P[3].y <= P[0].y || P[2].y <= P[1].y) continue;
 
               const ar1 = wTop / Math.max(1, hLeft);
               const ar2 = wBot / Math.max(1, hRight);
