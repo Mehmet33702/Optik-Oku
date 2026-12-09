@@ -1522,3 +1522,42 @@ button.det-btn:hover:not(:disabled) {
 .modal-act-pair button{width:100%;min-width:0;padding:11px 8px;font-size:13px;white-space:nowrap}
 .modal-act-pair button.sec-save{border-color:var(--b);color:var(--b);font-weight:700}
 .modal-act-note{margin:6px 2px 0;font-size:11.5px;line-height:1.4;color:var(--m);text-align:center}
+
+/* Düşük güven (şüpheli) soru vurgusu ve dokunarak elle şık düzeltme */
+.opt-ans-pill.low-conf {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border: 1.5px solid #d97706 !important;
+  color: #92400e !important;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25);
+}
+
+[data-theme="dark"] .opt-ans-pill.low-conf {
+  background: rgba(245, 158, 11, 0.26) !important;
+  border-color: #fbbf24 !important;
+  color: #fde68a !important;
+}
+
+.opt-ans-pill.editable {
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.opt-ans-pill.editable:hover {
+  filter: brightness(0.95);
+}
+
+.opt-ans-pill.editable:active {
+  transform: scale(0.96);
+}
+
+.k-item.k-warn {
+  background: rgba(245, 158, 11, 0.20) !important;
+  outline: 1.5px solid #d97706;
+  border-radius: 6px;
+}
+
+[data-theme="dark"] .k-item.k-warn {
+  background: rgba(245, 158, 11, 0.24) !important;
+  outline-color: #fbbf24;
+}
