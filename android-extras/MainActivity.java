@@ -310,7 +310,22 @@ public class MainActivity extends BridgeActivity {
                 }
 
                 byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-                if ("application/json".equals(safeMime)) {
+                if (bytes.length == 0) {
+                    throw new IllegalArgumentException("Boş dosya verisi");
+                }
+                if ("application/pdf".equals(safeMime)) {
+                    if (bytes.length < 5 || bytes[0] != 0x25 || bytes[1] != 0x50 || bytes[2] != 0x44 || bytes[3] != 0x46 || bytes[4] != 0x2D) {
+                        throw new IllegalArgumentException("Geçersiz PDF imzası");
+                    }
+                } else if ("image/png".equals(safeMime)) {
+                    if (bytes.length < 8 || (bytes[0] & 0xFF) != 0x89 || bytes[1] != 0x50 || bytes[2] != 0x4E || bytes[3] != 0x47) {
+                        throw new IllegalArgumentException("Geçersiz PNG imzası");
+                    }
+                } else if ("image/jpeg".equals(safeMime)) {
+                    if (bytes.length < 3 || (bytes[0] & 0xFF) != 0xFF || (bytes[1] & 0xFF) != 0xD8 || (bytes[2] & 0xFF) != 0xFF) {
+                        throw new IllegalArgumentException("Geçersiz JPEG imzası");
+                    }
+                } else if ("application/json".equals(safeMime)) {
                     if (bytes.length == 0 || bytes.length > 512 * 1024) {
                         throw new IllegalArgumentException("Geçersiz yedek boyutu");
                     }

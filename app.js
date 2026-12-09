@@ -23,7 +23,7 @@
       if (k === 'className') node.className = v;
       else if (k === 'text') node.textContent = v;
       else if (k === 'dataset') Object.assign(node.dataset, v);
-      else node.setAttribute(k, v);
+      else if (!/^on/i.test(k) && k.toLowerCase() !== 'srcdoc') node.setAttribute(k, v);
     }
     for (const ch of children) {
       if (ch != null) node.append(typeof ch === 'string' ? document.createTextNode(ch) : ch);
@@ -81,11 +81,12 @@
           return;
         }
       }
+      const reviver = (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v;
       const oldK = localStorage.getItem('omr');
       const oldI = localStorage.getItem('omri');
       if (oldK || oldI) {
-        if (oldK) keys = sanitizeKeys(JSON.parse(oldK));
-        if (oldI) I = sanitizeInfo(JSON.parse(oldI));
+        if (oldK) keys = sanitizeKeys(JSON.parse(oldK, reviver));
+        if (oldI) I = sanitizeInfo(JSON.parse(oldI, reviver));
         saveState();
       }
     } catch (_) {}
@@ -711,9 +712,9 @@
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
       const mxFill = fills[mxIdx] || 0;
-      const minDark = fastPreview ? .25 : .23;
-      const minContrast = fastPreview ? .115 : .105;
-      const clearlyShaded = mx >= (fastPreview ? .22 : .20) && contrast >= (fastPreview ? .125 : .115) && mxFill >= 0.52;
+      const minDark = fastPreview ? .23 : .20;
+      const minContrast = fastPreview ? .105 : .092;
+      const clearlyShaded = mx >= (fastPreview ? .19 : .17) && contrast >= (fastPreview ? .11 : .098) && mxFill >= 0.46;
 
       if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
       else if (mx >= .36 && second >= .28 && (mx - second) < .06) ans[i] = '*';
@@ -1708,7 +1709,11 @@
       }
       let im = [];
       try {
-        im = /pdf/i.test(f.type + f.name) ? await pdfImgs(await f.arrayBuffer()) : [await createImageBitmap(f)];
+        if (/pdf/i.test(f.type + f.name)) {
+          im = await pdfImgs(await f.arrayBuffer());
+        } else if (!f.type || /^image\/(png|jpeg|webp|gif|bmp)$/i.test(f.type)) {
+          im = [await createImageBitmap(f)];
+        }
       } catch (_) {}
       if (!im.length) bad++;
       for (let q = 0; q < im.length; q++) {
@@ -1877,7 +1882,8 @@
     const rawPen = +$('#pen').value;
     const f = ALLOWED_PENALTIES.includes(rawPen) ? rawPen : 0;
     const net = d - (f ? y / f : 0);
-    return { d, y, b, t, net, p: t ? Math.max(0, net) / t * 100 : 0 };
+    const denom = r.n || t;
+    return { d, y, b, t, net, p: t && denom ? Math.max(0, net) / denom * 100 : 0 };
   }
 
   function renderRes() {
@@ -1889,7 +1895,9 @@
     }
     const g = res.map(grade);
     const avg = (g.reduce((s, x) => s + x.p, 0) / res.length).toFixed(1);
-    $('#sm').textContent = `${res.length} kağıt · Ortalama puan: ${avg}` + (g.some(x => !x.t) ? ' · Cevap anahtarı eksik' : '');
+    const hasEmptyKey = g.some(x => !x.t);
+    const hasPartialKey = !hasEmptyKey && g.some((x, idx) => x.t < res[idx].n);
+    $('#sm').textContent = `${res.length} kağıt · Ortalama puan: ${avg}` + (hasEmptyKey ? ' · Cevap anahtarı eksik' : (hasPartialKey ? ' · Anahtarda eksik soru var' : ''));
 
     res.forEach((r, i) => {
       const x = g[i], k = keys[r.n] || [];
@@ -1983,9 +1991,16 @@
   }
 
   $('#pdf').onclick = () => {
-    const printable = getPrintableCanvas();
-    const j = Uint8Array.from(atob(printable.toDataURL('image/jpeg', .92).split(',')[1]), c => c.charCodeAt(0));
-    dl(makePDF(j, printable.width, printable.height), 'optik-oku-' + (T === 'm' ? 'mini-a4' : n) + '.pdf');
+    try {
+      const printable = getPrintableCanvas();
+      const dataUrl = printable.toDataURL('image/jpeg', .92);
+      const b64 = String(dataUrl || '').split(',')[1] || '';
+      if (!b64) throw new Error('PDF_ENCODE_FAILED');
+      const j = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      dl(makePDF(j, printable.width, printable.height), 'optik-oku-' + (T === 'm' ? 'mini-a4' : n) + '.pdf');
+    } catch (_) {
+      msg('PDF oluşturulamadı');
+    }
   };
   $('#png').onclick = () => cur.toBlob(b => dl(b, 'optik-oku-' + (T === 'm' ? 'mini' : n) + '.png'));
   $('#cp').onclick = () => cur.toBlob(async b => {
