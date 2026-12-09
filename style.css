@@ -839,8 +839,8 @@ button.det-btn:hover:not(:disabled) {
 /* Kamera köşelerinde hedef kutucuklar ve köşe L-çerçeveleri */
 .czone {
   position: absolute;
-  width: 58px;
-  height: 58px;
+  width: 72px;
+  height: 72px;
   pointer-events: none;
   border-radius: 8px;
   background: rgba(255, 255, 255, .06);

@@ -697,7 +697,7 @@
       const validBg = bgSamples.slice(trimStart);
       const pa = Math.max(validBg.length ? validBg.reduce((s, v) => s + v, 0) / validBg.length : 220, 1);
 
-      let mx = 0, second = 0, sumAll = 0, mxIdx = 0;
+      let mx = 0, second = 0, sumAll = 0, mxIdx = 0, secondIdx = -1;
       for (let j = 0; j < O; j++) {
         const [a, b] = L.p(i, j);
         const m = bubMetrics(a, b, L.r, pa);
@@ -706,22 +706,30 @@
         sumAll += m.dark;
         if (m.dark > mx) {
           second = mx;
+          secondIdx = mxIdx;
           mx = m.dark;
           mxIdx = j;
         } else if (m.dark > second) {
           second = m.dark;
+          secondIdx = j;
         }
       }
 
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
-      const contrast = mx - restAvg;
+      const otherScores = scores.filter((_, idx) => idx !== mxIdx && idx !== secondIdx);
+      const baseOther = otherScores.length ? (otherScores.reduce((s, v) => s + v, 0) / otherScores.length) : restAvg;
+      const contrast = mx - baseOther;
       const mxFill = fills[mxIdx] || 0;
+      const secondFill = secondIdx >= 0 ? (fills[secondIdx] || 0) : 0;
       const minDark = fastPreview ? .20 : .17;
       const minContrast = fastPreview ? .090 : .078;
       const clearlyShaded = mx >= (fastPreview ? .16 : .14) && contrast >= (fastPreview ? .092 : .080) && mxFill >= 0.40;
+      const isDoubleMark =
+        (mx >= .24 && second >= .18 && (mx - second) <= .11 && second >= baseOther + .07) ||
+        (mx >= .22 && second >= .17 && (mx - second) <= .13 && secondFill >= 0.35);
 
-      if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
-      else if (mx >= .36 && second >= .28 && (mx - second) < .06) ans[i] = '*';
+      if ((mx < minDark || contrast < minContrast) && !clearlyShaded && !isDoubleMark) ans[i] = '';
+      else if (isDoubleMark) ans[i] = '*';
       else ans[i] = Q[mxIdx];
     }
 
@@ -1276,8 +1284,8 @@
       const zRect = zoneEls[idx].getBoundingClientRect();
       const sx = offX + pt.x * scale;
       const sy = offY + pt.y * scale;
-      const padX = Math.max(24, zRect.width * 0.45);
-      const padY = Math.max(28, zRect.height * 0.55);
+      const padX = Math.max(30, zRect.width * 0.60);
+      const padY = Math.max(34, zRect.height * 0.60);
       return sx >= zRect.left - padX && sx <= zRect.right + padX
           && sy >= zRect.top - padY && sy <= zRect.bottom + padY;
     });
