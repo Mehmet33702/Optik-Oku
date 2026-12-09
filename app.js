@@ -1167,6 +1167,61 @@
     return formType === 'm' ? miniSheet(6) : sheet(item.n, 6);
   }
 
+  let activeChoicePopover = null;
+
+  function closeChoicePopover() {
+    if (activeChoicePopover) {
+      activeChoicePopover.remove();
+      activeChoicePopover = null;
+    }
+  }
+
+  document.addEventListener('click', closeChoicePopover);
+  window.addEventListener('resize', closeChoicePopover);
+
+  function openChoicePopover(targetEl, qIndex, currentVal, optCount, onSelect) {
+    closeChoicePopover();
+    const opts = [...Q.slice(0, optCount), ''];
+    const pop = el('div', {
+      className: 'choice-popover',
+      role: 'dialog',
+      'aria-label': `${qIndex + 1}. soru şık seçimi`
+    });
+
+    opts.forEach(ch => {
+      const label = ch || '–';
+      const isActive = (currentVal || '') === ch;
+      const btn = el('button', {
+        type: 'button',
+        className: 'choice-pop-btn' + (isActive ? ' active' : '') + (!ch ? ' clear' : ''),
+        text: label,
+        title: ch ? `${qIndex + 1}. soru: ${ch}` : `${qIndex + 1}. soruyu boş bırak`
+      });
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        closeChoicePopover();
+        onSelect(qIndex, ch);
+      };
+      pop.append(btn);
+    });
+
+    document.body.append(pop);
+    activeChoicePopover = pop;
+
+    const rect = targetEl.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - popRect.width / 2 + window.scrollX;
+    let top = rect.top - popRect.height - 8 + window.scrollY;
+
+    left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8 + window.scrollX, left));
+    if (top < window.scrollY + 8) {
+      top = rect.bottom + 8 + window.scrollY;
+    }
+
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  }
+
   function buildAnswerSheetGrid(answers, totalQ, optCount, keyArr, metaOpts = {}) {
     const { confArr = null, unsureSet = null, onAnswerChange = null } = metaOpts;
     const colsCount = Math.min(6, totalQ);
@@ -1230,18 +1285,15 @@
         ]);
 
         if (typeof onAnswerChange === 'function') {
-          const cycleAnswer = ev => {
+          const openMenu = ev => {
             ev?.stopPropagation();
-            const curVal = answers[q] || '';
-            const curIdx = validCycle.indexOf(curVal);
-            const nextVal = validCycle[(curIdx + 1) % validCycle.length];
-            onAnswerChange(q, nextVal);
+            openChoicePopover(pill, q, answers[q] || '', optCount, onAnswerChange);
           };
-          pill.onclick = cycleAnswer;
+          pill.onclick = openMenu;
           pill.onkeydown = ev => {
             if (ev.key === 'Enter' || ev.key === ' ') {
               ev.preventDefault();
-              cycleAnswer(ev);
+              openMenu(ev);
             }
           };
         }
@@ -1421,7 +1473,8 @@
     host.append(card);
   }
 
-  function createAnnotatedBlock(item) {
+  function createAnnotatedBlock(item, initialOpen = true) {
+    let isPaperOpen = Boolean(initialOpen);
     const wrap = el('div', { className: 'sheet-annotate' });
     const canvas = buildAnnotatedSheet(item);
     const legend = el('div', { className: 'sheet-legend' }, [
@@ -1430,7 +1483,37 @@
       el('span', {}, [el('i', { className: 'leg-dot leg-no' }), 'Yanlış']),
       el('span', {}, [el('i', { className: 'leg-dot leg-key' }), 'Doğru şık'])
     ]);
-    wrap.append(canvas, legend);
+
+    const body = el('div', { className: 'sheet-annotate-body' }, [canvas, legend]);
+    body.hidden = !isPaperOpen;
+
+    const togBtn = el('button', {
+      type: 'button',
+      className: 'ans-tog-btn' + (isPaperOpen ? ' open' : ''),
+      'aria-expanded': String(isPaperOpen),
+      'aria-label': 'Optik form kağıdını göster veya gizle',
+      title: isPaperOpen ? 'Gizle' : 'Göster',
+      text: '▼'
+    });
+
+    const head = el('div', { className: 'sheet-tog-head' }, [
+      el('span', { className: 'sheet-tog-title', text: 'Optik Form Önizlemesi' }),
+      togBtn
+    ]);
+
+    const togglePaper = ev => {
+      ev?.stopPropagation();
+      isPaperOpen = !isPaperOpen;
+      body.hidden = !isPaperOpen;
+      togBtn.classList.toggle('open', isPaperOpen);
+      togBtn.setAttribute('aria-expanded', String(isPaperOpen));
+      togBtn.title = isPaperOpen ? 'Gizle' : 'Göster';
+    };
+
+    head.onclick = togglePaper;
+    togBtn.onclick = togglePaper;
+
+    wrap.append(head, body);
     return wrap;
   }
 

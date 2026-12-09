@@ -1561,3 +1561,89 @@ button.det-btn:hover:not(:disabled) {
   background: rgba(245, 158, 11, 0.24) !important;
   outline-color: #fbbf24;
 }
+
+/* Dokunarak Düzelt: Açılır A-B-C-D-E Seçim Balonu */
+.choice-popover {
+  position: absolute;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  background: var(--c);
+  border: 1px solid var(--b);
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+}
+
+.choice-pop-btn {
+  min-width: 34px;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--l);
+  background: var(--bg);
+  color: var(--t);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.choice-pop-btn:hover {
+  border-color: var(--b);
+  color: var(--b);
+}
+
+.choice-pop-btn.active {
+  background: var(--b);
+  border-color: var(--b);
+  color: #fff;
+}
+
+.choice-pop-btn.clear {
+  color: var(--no);
+}
+
+.choice-pop-btn.clear.active {
+  background: var(--no);
+  border-color: var(--no);
+  color: #fff;
+}
+
+/* Optik Kağıt İçinde Gizle / Göster Başlığı */
+.sheet-tog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--l);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sheet-tog-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--m);
+}
+
+.sheet-tog-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 7px;
+  border: 1px solid var(--l);
+  background: var(--c);
+  color: var(--b);
+}
+
+.sheet-annotate-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
