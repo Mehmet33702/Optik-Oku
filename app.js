@@ -191,11 +191,13 @@
       reader.readAsDataURL(b);
       return;
     }
+    const objUrl = URL.createObjectURL(b);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
+    a.href = objUrl;
     a.download = safeName;
+    a.rel = 'noopener noreferrer';
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
   };
 
   /* ---- Form Yerleşimi (mm) ---- */
@@ -285,6 +287,8 @@
       box(171, by, 19, 7, G); box(171, by, 19, hb); tx('ÖRNEK', 180.5, by + 3, 2.6, 'center', 1); tx('KODLAMA', 180.5, by + 5.9, 2.6, 'center', 1);
       const ac = hb - 7, dd = Math.min(11, ac * .3), pp = Math.min(6.4, (ac - dd - 1.5) / 4), rr = Math.min(2.4, pp * .38), y1 = bt + dd + .5 + pp / 2;
       tx('Doğru', 181.5, bt + 3.2, 3, 'center', 1); bub(181.5, bt + dd - rr - .4, rr, 1);
+      const sepY = (bt + dd - rr - .4 + rr + (y1 - rr)) * 0.5;
+      ln(171, sepY, 190);
       x.save(); x.translate(174.6, y1 + 1.5 * pp); x.rotate(-Math.PI / 2); tx('Yanlış', 0, 0, 3, 'center', 1); x.restore();
       ex(181.5, y1, [[-1.6, -1.6], [1.6, 1.6], [1.6, -1.6], [-1.6, 1.6]], rr);
       ex(181.5, y1 + pp, [[-1.6, 0], [-.4, 1.3], [-.4, 1.3], [1.8, -1.6]], rr);
@@ -428,7 +432,7 @@
       p = e;
       if (!/\/Subtype\s*\/Image/.test(d)) continue;
       const b = u.slice(a, e), W = +(/\/Width\s+(\d+)/.exec(d) || [])[1], H = +(/\/Height\s+(\d+)/.exec(d) || [])[1];
-      if (!W || !H || W * H > MAX_IMAGE_PIXELS) continue;
+      if (!Number.isSafeInteger(W) || !Number.isSafeInteger(H) || W <= 0 || H <= 0 || W > 10000 || H > 10000 || W * H > MAX_IMAGE_PIXELS) continue;
       try {
         if (/DCTDecode/.test(d)) {
           out.push(await createImageBitmap(new Blob([b], { type: 'image/jpeg' })));
@@ -636,18 +640,18 @@
         disc(a, b + r * 1.15, r * 0.28)
       ].filter(v => v > 15);
       const localBg = ringSamples.length
-        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.65 + rowBg * 0.35
+        ? (ringSamples.reduce((acc, v) => acc + v, 0) / ringSamples.length) * 0.72 + rowBg * 0.28
         : rowBg;
       const refBg = Math.max(localBg, 28);
-      const jit = Math.min(0.85, r * 0.30);
+      const jit = Math.min(1.15, r * 0.36);
       const offsets = fastPreview
         ? [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit]]
-        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.7, -jit * 0.7], [jit * 0.7, jit * 0.7], [jit * 0.7, -jit * 0.7], [-jit * 0.7, jit * 0.7]];
+        : [[0, 0], [-jit, 0], [jit, 0], [0, -jit], [0, jit], [-jit * 0.75, -jit * 0.75], [jit * 0.75, jit * 0.75], [jit * 0.75, -jit * 0.75], [-jit * 0.75, jit * 0.75]];
 
       let bestDark = 0;
       let coreSum = 0, coreCnt = 0, darkCorePts = 0;
-      const coreR = r * 0.56;
-      const gridStep = fastPreview ? 0.55 : 0.35;
+      const coreR = r * 0.62;
+      const gridStep = fastPreview ? 0.50 : 0.32;
       for (let iy = -1; iy <= 1.001; iy += gridStep) {
         for (let ix = -1; ix <= 1.001; ix += gridStep) {
           if (ix * ix + iy * iy <= 1) {
@@ -656,7 +660,7 @@
               const lum = g[(v | 0) * W + (u | 0)];
               coreSum += lum;
               coreCnt++;
-              if (lum < refBg * 0.84) darkCorePts++;
+              if (lum < refBg * 0.87) darkCorePts++;
             }
           }
         }
@@ -666,7 +670,7 @@
       bestDark = Math.max(0, 1 - avgCoreLum / refBg);
 
       for (const [dx, dy] of offsets) {
-        const val = disc(a + dx, b + dy, r * 0.45);
+        const val = disc(a + dx, b + dy, r * 0.48);
         const d = Math.max(0, 1 - val / refBg);
         if (d > bestDark) bestDark = d;
       }
@@ -688,8 +692,8 @@
         if (dBot > 25) bgSamples.push(dBot);
       }
       bgSamples.sort((x, y) => x - y);
-      // En koyu/gölgeli uç örnekleri ayıklayıp üst/medyan parlaklığı baz al
-      const trimStart = Math.floor(bgSamples.length * 0.25);
+      // Alt/üst ve alt satır kenarlarındaki gölgeli örnekleri dengeli şekilde ayıkla
+      const trimStart = Math.floor(bgSamples.length * 0.30);
       const validBg = bgSamples.slice(trimStart);
       const pa = Math.max(validBg.length ? validBg.reduce((s, v) => s + v, 0) / validBg.length : 220, 1);
 
@@ -712,9 +716,9 @@
       const restAvg = O > 1 ? (sumAll - mx) / (O - 1) : 0;
       const contrast = mx - restAvg;
       const mxFill = fills[mxIdx] || 0;
-      const minDark = fastPreview ? .23 : .20;
-      const minContrast = fastPreview ? .105 : .092;
-      const clearlyShaded = mx >= (fastPreview ? .19 : .17) && contrast >= (fastPreview ? .11 : .098) && mxFill >= 0.46;
+      const minDark = fastPreview ? .20 : .17;
+      const minContrast = fastPreview ? .090 : .078;
+      const clearlyShaded = mx >= (fastPreview ? .16 : .14) && contrast >= (fastPreview ? .092 : .080) && mxFill >= 0.40;
 
       if ((mx < minDark || contrast < minContrast) && !clearlyShaded) ans[i] = '';
       else if (mx >= .36 && second >= .28 && (mx - second) < .06) ans[i] = '*';
@@ -2229,10 +2233,13 @@
 
   document.querySelectorAll('#info input').forEach(i => {
     const kName = i.dataset.k;
-    const maxLen = INFO_LIMITS[kName] || 80;
+    if (!Object.prototype.hasOwnProperty.call(INFO_LIMITS, kName)) return;
+    const maxLen = INFO_LIMITS[kName];
     i.value = I[kName] || '';
     i.oninput = () => {
-      I[kName] = cleanText(i.value, maxLen, kName === 'k1' || kName === 'k2');
+      const cleaned = cleanText(i.value, maxLen, kName === 'k1' || kName === 'k2');
+      if (i.value !== cleaned) i.value = cleaned;
+      I[kName] = cleaned;
       saveState();
       clearTimeout(i.t);
       i.t = setTimeout(renderForm, 350);

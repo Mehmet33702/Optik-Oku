@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';">
   <meta name="referrer" content="no-referrer">
   <title>Optik Oku · v1.38.0</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
@@ -64,29 +64,29 @@
           <div class="info-col">
             <label class="info-fld">
               <span>Üst Başlık:</span>
-              <input data-k="k1" maxlength="80" placeholder="Örn: T.C. ... Valiliği">
+              <input type="text" data-k="k1" maxlength="80" autocomplete="off" placeholder="Örn: T.C. ... Valiliği">
             </label>
             <label class="info-fld">
               <span>Alt Başlık:</span>
-              <input data-k="k2" maxlength="80" placeholder="Örn: ... Müdürlüğü">
+              <input type="text" data-k="k2" maxlength="80" autocomplete="off" placeholder="Örn: ... Müdürlüğü">
             </label>
             <label class="info-fld">
               <span>Sınav Adı:</span>
-              <input data-k="ex" maxlength="80" placeholder="Örn: ... Eğitimi Sınavı">
+              <input type="text" data-k="ex" maxlength="80" autocomplete="off" placeholder="Örn: ... Eğitimi Sınavı">
             </label>
           </div>
           <div class="info-col">
             <label class="info-fld">
               <span>Sınav Tarihi:</span>
-              <input data-k="dt" maxlength="40" placeholder="Örn: ../../20..">
+              <input type="text" data-k="dt" maxlength="40" autocomplete="off" placeholder="Örn: ../../20..">
             </label>
             <label class="info-fld">
               <span>Sınav Başl. Saati:</span>
-              <input data-k="tm" maxlength="40" placeholder="Örn: ..:..">
+              <input type="text" data-k="tm" maxlength="40" autocomplete="off" placeholder="Örn: ..:..">
             </label>
             <label class="info-fld">
               <span>Sınav Yeri:</span>
-              <input data-k="yr" maxlength="60" placeholder="Örn: ... Müdürlüğü / ... Salonu ">
+              <input type="text" data-k="yr" maxlength="60" autocomplete="off" placeholder="Örn: ... Müdürlüğü / ... Salonu ">
             </label>
           </div>
         </div>
@@ -137,7 +137,7 @@
         <span class="acc-btn" aria-hidden="true">▼</span>
       </div>
       <div class="acc-body" id="kpaste-body" hidden>
-        <textarea id="kpaste-txt" rows="3" maxlength="8000" placeholder="Örn: 1)a2)b, 1-a2-b, 3a4b, 3a 4b, abcd veya a,b,c,d…" aria-label="Toplu cevap anahtarı metni"></textarea>
+        <textarea id="kpaste-txt" autocomplete="off" rows="3" maxlength="8000" placeholder="Örn: 1)a2)b, 1-a2-b, 3a4b, 3a 4b, abcd veya a,b,c,d…" aria-label="Toplu cevap anahtarı metni"></textarea>
         <div class="row">
           <button type="button" class="p" id="kpaste-apply">Cevapları Aktar</button>
           <button type="button" class="sm-btn" id="kpaste-clr">Metni Temizle</button>

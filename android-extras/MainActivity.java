@@ -62,8 +62,11 @@ public class MainActivity extends BridgeActivity {
         WebView webView = getBridge().getWebView();
         WebSettings settings = webView.getSettings();
         settings.setAllowFileAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setAllowContentAccess(true);
         settings.setGeolocationEnabled(false);
+        settings.setSaveFormData(false);
 
         webView.addJavascriptInterface(new NativeDownloader(), "AndroidBridge");
 
