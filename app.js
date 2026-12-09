@@ -571,7 +571,7 @@
               const wBot = Math.hypot(P[3].x - P[2].x, P[3].y - P[2].y);
               const hLeft = Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y);
               const hRight = Math.hypot(P[1].x - P[2].x, P[1].y - P[2].y);
-              if (wTop < W * 0.25 || hLeft < H * 0.25) continue;
+              if (wTop < W * 0.20 || hLeft < H * 0.20) continue;
 
               // Köşe yönelim doğrulaması: P[0]=Sol-Üst, P[1]=Sağ-Üst, P[2]=Sağ-Alt, P[3]=Sol-Alt
               const topAngle = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x);
@@ -1271,8 +1271,8 @@
       const zRect = zoneEls[idx].getBoundingClientRect();
       const sx = offX + pt.x * scale;
       const sy = offY + pt.y * scale;
-      const padX = Math.max(14, zRect.width * 0.25);
-      const padY = Math.max(14, zRect.height * 0.25);
+      const padX = Math.max(24, zRect.width * 0.45);
+      const padY = Math.max(28, zRect.height * 0.55);
       return sx >= zRect.left - padX && sx <= zRect.right + padX
           && sy >= zRect.top - padY && sy <= zRect.bottom + padY;
     });
@@ -1301,11 +1301,11 @@
     const vertTilt = Math.abs((leftAngle - Math.PI * 0.5));
     const sideSkew = Math.abs(leftAngle - rightAngle);
 
-    const straight = widthRatioDiff <= 0.16
-      && heightRatioDiff <= 0.16
-      && horizSkew <= 0.16
-      && vertTilt <= 0.22
-      && sideSkew <= 0.16;
+    const straight = widthRatioDiff <= 0.22
+      && heightRatioDiff <= 0.22
+      && horizSkew <= 0.20
+      && vertTilt <= 0.26
+      && sideSkew <= 0.20;
 
     const count = hits.filter(Boolean).length;
     const inBoxes = count === 4;
