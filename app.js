@@ -721,12 +721,20 @@
       const contrast = mx - baseOther;
       const mxFill = fills[mxIdx] || 0;
       const secondFill = secondIdx >= 0 ? (fills[secondIdx] || 0) : 0;
-      const minDark = fastPreview ? .20 : .17;
-      const minContrast = fastPreview ? .090 : .078;
-      const clearlyShaded = mx >= (fastPreview ? .16 : .14) && contrast >= (fastPreview ? .092 : .080) && mxFill >= 0.40;
+      const minDark = fastPreview ? .21 : .18;
+      const minContrast = fastPreview ? .095 : .082;
+      const clearlyShaded = mx >= (fastPreview ? .17 : .15) && contrast >= (fastPreview ? .095 : .082) && mxFill >= 0.42;
+
+      // Gerçek çift işaretleme: iki baloncuğun da belirgin biçimde doldurulmuş olması gerekir;
+      // satır bandı (zebra şeridi) veya harf gölgesi yüzünden boş şıkların çift sayılmasını önle
+      const secondContrast = second - baseOther;
       const isDoubleMark =
-        (mx >= .24 && second >= .18 && (mx - second) <= .11 && second >= baseOther + .07) ||
-        (mx >= .22 && second >= .17 && (mx - second) <= .13 && secondFill >= 0.35);
+        mx >= .26 &&
+        second >= .22 &&
+        secondContrast >= .11 &&
+        (mx - second) <= .09 &&
+        mxFill >= 0.45 &&
+        secondFill >= 0.42;
 
       if ((mx < minDark || contrast < minContrast) && !clearlyShaded && !isDoubleMark) ans[i] = '';
       else if (isDoubleMark) ans[i] = '*';
